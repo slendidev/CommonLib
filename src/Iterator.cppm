@@ -15,6 +15,34 @@ export {
 		t.next_back();
 	};
 
+	template<class Iter> struct IteratorRangeCursor {
+		using Item = decltype(declval<Iter &>().next());
+
+		Iter *iter;
+		Item item;
+
+		explicit IteratorRangeCursor(Iter &iter)
+		    : iter { &iter }
+		    , item { iter.next() }
+		{
+		}
+
+		auto operator*() -> decltype(*item) { return *item; }
+
+		auto operator++() -> IteratorRangeCursor &
+		{
+			item = iter->next();
+			return *this;
+		}
+
+		template<class Sentinel> auto operator!=(Sentinel const &) const -> bool
+		{
+			return static_cast<bool>(item);
+		}
+	};
+
+	struct IteratorRangeSentinel { };
+
 	template<class Iter, class F> struct MapIter;
 	template<class Iter, class P> struct FilterIter;
 	template<class Iter> struct EnumerateIter;
@@ -26,6 +54,9 @@ export {
 	/// @tparam Self The type of the derived iterator class.
 	template<class Self> struct Iterator {
 		Self &self() { return static_cast<Self &>(*this); }
+
+		auto begin() { return IteratorRangeCursor<Self> { self() }; }
+		auto end() const { return IteratorRangeSentinel { }; }
 
 		template<class F> auto map(F f) & = delete;
 		/// @brief Create a new iterator that applies a function to each element
