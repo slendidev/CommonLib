@@ -81,10 +81,7 @@ export {
 		}
 	} to_hash { };
 
-	}
-
 	namespace Literals {
-
 #if defined(__SIZEOF_LONG_DOUBLE__) && !defined(COMMONLIB_NO_LONG_DOUBLE)
 #	define DEFINE_FLOAT_LITERAL(name, suffix) \
 		constexpr auto operator""_##suffix(long double n) \
@@ -131,6 +128,8 @@ export {
 
 #undef DEFINE_CONVERSION
 #undef DEFINE_FLOAT_LITERAL
+	}
+
 	}
 }
 
