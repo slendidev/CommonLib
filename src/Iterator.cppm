@@ -46,6 +46,8 @@ export {
 	template<class Iter, class F> struct MapIter;
 	template<class Iter, class P> struct FilterIter;
 	template<class Iter> struct EnumerateIter;
+	template<class Iter> struct TakeIter;
+	template<class Iter> struct SkipIter;
 	template<DoubleEndedIterator Iter> struct ReverseIter;
 	template<class Iter> struct BorrowIter;
 
@@ -101,6 +103,35 @@ export {
 		/// auto indexed { range(3).enumerate() };
 		/// @endcode
 		auto enumerate() && { return EnumerateIter<Self>(move(self())); }
+		auto take(usize count) & = delete;
+		/// @brief Lazily yield at most the first count remaining elements.
+		/// @param count The maximum number of elements to yield.
+		/// @return An iterator over the selected elements.
+		/// @code
+		/// auto first_three { range(5).take(3) };
+		/// @endcode
+		auto take(usize count) &&
+		{
+			return TakeIter<Self>(move(self()), count);
+		}
+		auto skip(usize count) & = delete;
+		/// @brief Lazily skip the first count remaining elements.
+		/// @param count The number of elements to skip.
+		/// @return An iterator over the elements after those skipped.
+		/// @code
+		/// auto after_two { range(5).skip(2) };
+		/// @endcode
+		auto skip(usize count) &&
+		{
+			return SkipIter<Self>(move(self()), count);
+		}
+		auto take_one() & = delete;
+		/// @brief Consume the iterator and return its next element.
+		/// @return An Option containing the next element, or none if exhausted.
+		/// @code
+		/// auto first { range(5).take_one() };
+		/// @endcode
+		auto take_one() && { return self().next(); }
 		template<class F> void for_each(F f) & = delete;
 		/// @brief Apply a function to each element of the iterator.
 		/// @tparam F The type of the function to apply to each element of the
@@ -136,6 +167,34 @@ export {
 
 			while (auto x { self().next() })
 				result.push(*x);
+
+			return result;
+		}
+
+		template<template<class...> class Container, class P>
+		auto partition(P pred) & = delete;
+		/// @brief Collect elements into matching and non-matching containers.
+		/// @tparam Container A container template with a push method.
+		/// @tparam P The predicate type.
+		/// @param pred The predicate used to divide the elements.
+		/// @return A pair containing matching elements first and the rest
+		/// second, preserving their original order within each container.
+		/// @code
+		/// auto parts { range(5).partition<ArrayList>([](int x) { return x % 2
+		/// == 0; }) };
+		/// @endcode
+		template<template<class...> class Container, class P>
+		auto partition(P pred) &&
+		{
+			using Item = RemoveConstRef<decltype(*declval<Self>().next())>;
+			Pair<Container<Item>, Container<Item>> result;
+
+			while (auto x { self().next() }) {
+				if (pred(*x))
+					result.first.push(*x);
+				else
+					result.second.push(*x);
+			}
 
 			return result;
 		}
@@ -336,6 +395,49 @@ export {
 			}
 
 			return decltype(next(iter)) { };
+		}
+	};
+
+	template<class Iter> struct TakeIter : Iterator<TakeIter<Iter>> {
+		Iter iter;
+		usize remaining;
+
+		TakeIter(Iter iter, usize count)
+		    : iter { move(iter) }
+		    , remaining { count }
+		{
+		}
+
+		auto next()
+		{
+			if (remaining == 0)
+				return decltype(iter.next()) { };
+
+			--remaining;
+			return iter.next();
+		}
+	};
+
+	template<class Iter> struct SkipIter : Iterator<SkipIter<Iter>> {
+		Iter iter;
+		usize remaining;
+
+		SkipIter(Iter iter, usize count)
+		    : iter { move(iter) }
+		    , remaining { count }
+		{
+		}
+
+		auto next()
+		{
+			while (remaining != 0) {
+				--remaining;
+				if (!iter.next()) {
+					remaining = 0;
+					return decltype(iter.next()) { };
+				}
+			}
+			return iter.next();
 		}
 	};
 
