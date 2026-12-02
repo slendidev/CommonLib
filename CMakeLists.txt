@@ -14,8 +14,25 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 include(CTest)
+include(CheckCXXSourceCompiles)
+
+check_cxx_source_compiles(
+  "
+    constexpr auto operator\"\"_test(long double n) {
+        return n * 1024ULL;
+    }
+    static_assert(1.5_test == 1536);
+    int main() {}
+"
+  COMMONLIB_HAS_LONG_DOUBLE)
 
 add_subdirectory(src)
+
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+
+if(NOT COMMONLIB_HAS_LONG_DOUBLE)
+  target_compile_definitions(CommonLib PUBLIC COMMONLIB_NO_LONG_DOUBLE)
+endif()
 
 if(PROJECT_IS_TOP_LEVEL)
   add_executable(demo demo.cpp)
