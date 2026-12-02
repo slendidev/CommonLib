@@ -83,6 +83,16 @@ export {
 
 	}
 
+#if defined(__SIZEOF_LONG_DOUBLE__) && !defined(COMMONLIB_NO_LONG_DOUBLE)
+#	define DEFINE_FLOAT_LITERAL(name, suffix) \
+		constexpr auto operator""_##suffix(long double n) \
+		{ \
+			return as_##name(n); \
+		}
+#else
+#	define DEFINE_FLOAT_LITERAL(name, suffix)
+#endif
+
 #define DEFINE_CONVERSION(factor, name, suffix) \
 	template<typename T> constexpr auto as_##name(T n) \
 	{ \
@@ -101,7 +111,7 @@ export {
 	{ \
 		return as_##name(n); \
 	} \
-	constexpr auto operator""_##suffix(long double n) { return as_##name(n); }
+	DEFINE_FLOAT_LITERAL(name, suffix)
 
 	DEFINE_CONVERSION(1'000, kilobytes, kb)
 	DEFINE_CONVERSION(1'000'000, megabytes, mb)
@@ -118,6 +128,7 @@ export {
 	DEFINE_CONVERSION(1'152'921'504'606'846'976, exbibytes, eib)
 
 #undef DEFINE_CONVERSION
+#undef DEFINE_FLOAT_LITERAL
 }
 
 export constexpr auto CL::detail::adl::hash_string(StringView const value)
