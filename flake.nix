@@ -49,7 +49,9 @@
                     llvm.lldb
                     llvm.clang-tools
 
-                    pkgs.gtest
+                    (pkgs.gtest.override {
+                      stdenv = pkgs.llvmPackages_22.libcxxStdenv;
+                    })
                     pkgs.cppcheck
                     pkgs.codespell
                     pkgs.doxygen

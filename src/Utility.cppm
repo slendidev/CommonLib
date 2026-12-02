@@ -82,6 +82,42 @@ export {
 	} to_hash { };
 
 	}
+
+#define DEFINE_CONVERSION(factor, name, suffix) \
+	template<typename T> constexpr auto as_##name(T n) \
+	{ \
+		return n * factor##ULL; \
+	} \
+	template<typename T = void> struct name { \
+		constexpr auto operator()(const T &n) const { return as_##name(n); } \
+	}; \
+	template<> struct name<void> { \
+		template<typename T> constexpr auto operator()(const T &n) const \
+		{ \
+			return as_##name(n); \
+		} \
+	}; \
+	constexpr auto operator""_##suffix(unsigned long long n) \
+	{ \
+		return as_##name(n); \
+	} \
+	constexpr auto operator""_##suffix(long double n) { return as_##name(n); }
+
+	DEFINE_CONVERSION(1'000, kilobytes, kb)
+	DEFINE_CONVERSION(1'000'000, megabytes, mb)
+	DEFINE_CONVERSION(1'000'000'000, gigabytes, gb)
+	DEFINE_CONVERSION(1'000'000'000'000, terabytes, tb)
+	DEFINE_CONVERSION(1'000'000'000'000'000, petabytes, pb)
+	DEFINE_CONVERSION(1'000'000'000'000'000'000, exabytes, eb)
+
+	DEFINE_CONVERSION(1'024, kibibytes, kib)
+	DEFINE_CONVERSION(1'048'576, mebibytes, mib)
+	DEFINE_CONVERSION(1'073'741'824, gibibytes, gib)
+	DEFINE_CONVERSION(1'099'511'627'776, tebibytes, tib)
+	DEFINE_CONVERSION(1'125'899'906'842'624, pebibytes, pib)
+	DEFINE_CONVERSION(1'152'921'504'606'846'976, exbibytes, eib)
+
+#undef DEFINE_CONVERSION
 }
 
 export constexpr auto CL::detail::adl::hash_string(StringView const value)
