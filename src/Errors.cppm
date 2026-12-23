@@ -11,13 +11,15 @@ export {
 
 	namespace ErrorsV {
 	struct HashMapDuplicateKeyError { };
+	struct TreeMapDuplicateKeyError { };
 	struct InvalidIndex { };
 	struct OutOfMemory { };
 	struct PoppingEmptyList { };
 	}
 
 	using Errors = Error<ErrorsV::HashMapDuplicateKeyError,
-	    ErrorsV::InvalidIndex, ErrorsV::OutOfMemory, ErrorsV::PoppingEmptyList>;
+	    ErrorsV::InvalidIndex, ErrorsV::OutOfMemory, ErrorsV::PoppingEmptyList,
+	    ErrorsV::TreeMapDuplicateKeyError>;
 
 	namespace detail::adl {
 
@@ -30,6 +32,12 @@ export {
 	inline auto to_display_string(ErrorsV::InvalidIndex const &) -> StringView
 	{
 		return StringView("Invalid index");
+	}
+
+	inline auto to_display_string(ErrorsV::TreeMapDuplicateKeyError const &)
+	    -> StringView
+	{
+		return StringView("TreeMap duplicate key");
 	}
 
 	inline auto to_display_string(ErrorsV::OutOfMemory const &) -> StringView

@@ -32,6 +32,7 @@ export import :StringView;
 export import :Sync;
 export import :TypeTraits;
 export import :TypeList;
+export import :TreeMap;
 export import :Types;
 export import :UtilityBase;
 export import :Utility;
