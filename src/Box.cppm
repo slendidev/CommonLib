@@ -7,6 +7,7 @@ export module CommonLib:Box;
 import :Errors;
 import :Platform;
 import :Result;
+import :TypeTraits;
 import :Utility;
 
 export {
@@ -15,9 +16,12 @@ export {
 	/// @brief A smart pointer that owns a heap-allocated object of type T.
 	/// @tparam T The type of the object owned by the Box.
 	template<typename T> struct Box {
+		template<typename> friend struct Box;
 		struct RawTag { };
 
-		template<typename... Args> explicit Box(Args &&...args)
+		template<typename... Args>
+		requires requires(Args &&...args) { T(forward<Args>(args)...); }
+		explicit Box(Args &&...args)
 		{
 			auto result { make(forward<Args>(args)...) };
 			if (result.is_err())
@@ -56,6 +60,23 @@ export {
 			other.m_data = nullptr;
 		}
 
+		template<typename U>
+		requires(!SameAs<T, U> && IsConvertibleV<U *, T *>
+		    && (SameAs<RemoveConstT<T>, RemoveConstT<U>>
+		        || HasVirtualDestructorV<T>))
+		Box(Box<U> &&other) noexcept
+		    : m_data { other.m_data }
+		{
+			other.m_data = nullptr;
+		}
+
+		static auto adopt(T *ptr) -> Box
+		{
+			Box box(RawTag { });
+			box.m_data = ptr;
+			return box;
+		}
+
 		/// @brief Leak the owned object and return a pointer to it.
 		/// @return A pointer to the owned object.
 		T *leak()
@@ -72,6 +93,18 @@ export {
 				m_data = other.m_data;
 				other.m_data = nullptr;
 			}
+			return *this;
+		}
+
+		template<typename U>
+		requires(!SameAs<T, U> && IsConvertibleV<U *, T *>
+		    && (SameAs<RemoveConstT<T>, RemoveConstT<U>>
+		        || HasVirtualDestructorV<T>))
+		Box &operator=(Box<U> &&other) noexcept
+		{
+			delete m_data;
+			m_data = other.m_data;
+			other.m_data = nullptr;
 			return *this;
 		}
 
