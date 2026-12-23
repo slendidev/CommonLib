@@ -89,6 +89,9 @@ export {
 	template<> struct IsVoid<void> {
 		static constexpr bool Value = true;
 	};
+	template<> struct IsVoid<void const> : IsVoid<void> { };
+	template<> struct IsVoid<void volatile> : IsVoid<void> { };
+	template<> struct IsVoid<void const volatile> : IsVoid<void> { };
 
 	template<typename T> inline constexpr bool IsVoidV = IsVoid<T>::Value;
 
@@ -110,6 +113,25 @@ export {
 
 	template<typename T, typename U>
 	inline constexpr bool IsSameV = IsSame<T, U>::Value;
+
+	namespace detail {
+	template<typename T> void accept_conversion(T);
+	}
+
+	template<typename From, typename To> struct IsConvertible {
+		static constexpr bool Value = (IsVoidV<From> && IsVoidV<To>)
+		    || requires { detail::accept_conversion<To>(declval<From>()); };
+	};
+
+	template<typename From, typename To>
+	inline constexpr bool IsConvertibleV = IsConvertible<From, To>::Value;
+
+	template<typename T> struct HasVirtualDestructor {
+		static constexpr bool Value = __has_virtual_destructor(T);
+	};
+
+	template<typename T>
+	inline constexpr bool HasVirtualDestructorV = HasVirtualDestructor<T>::Value;
 
 	template<typename T, typename U>
 	concept SameAs = IsSameV<T, U>;
