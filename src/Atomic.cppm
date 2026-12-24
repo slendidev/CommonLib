@@ -9,41 +9,28 @@ export module CommonLib:Atomic;
 export {
 	namespace CL {
 
-/// @brief Memory order for atomic operations.
 #if defined(_MSC_VER)
 	enum class MemoryOrder {
-		/// @brief No ordering constraints.
 		Relaxed,
-		/// @brief Acquire ordering constraints.
 		Acquire,
-		/// @brief Release ordering constraints.
 		Release,
-		/// @brief Acquire-release ordering constraints.
 		AcquireRelease,
-		/// @brief Sequentially consistent ordering constraints.
 		SequentiallyConsistant,
 	};
 #else
 	enum class MemoryOrder {
-		/// @brief No ordering constraints.
 		Relaxed = __ATOMIC_RELAXED,
-		/// @brief Acquire ordering constraints.
 		Acquire = __ATOMIC_ACQUIRE,
-		/// @brief Release ordering constraints.
 		Release = __ATOMIC_RELEASE,
-		/// @brief Acquire-release ordering constraints.
 		AcquireRelease = __ATOMIC_ACQ_REL,
-		/// @brief Sequentially consistent ordering constraints.
 		SequentiallyConsistant = __ATOMIC_SEQ_CST,
 	};
 #endif
 
-	/// @brief An atomic variable of type T.
-	/// @tparam T The type of the atomic variable.
 	template<typename T> struct Atomic {
 		Atomic() = default;
 
-		constexpr Atomic(T value)
+		constexpr Atomic(T value) noexcept(noexcept(T { value }))
 		    : m_value { value }
 		{
 		}
@@ -51,11 +38,8 @@ export {
 		Atomic(Atomic const &) = delete;
 		Atomic &operator=(Atomic const &) = delete;
 
-		/// @brief Load the value of the atomic variable.
-		/// @param order The memory order for the load operation.
-		/// @return The value of the atomic variable.
-		auto load(MemoryOrder order = MemoryOrder::SequentiallyConsistant) const
-		    -> T
+		auto load(MemoryOrder order
+		    = MemoryOrder::SequentiallyConsistant) const noexcept -> T
 		{
 			(void)order;
 
@@ -66,11 +50,9 @@ export {
 #endif
 		}
 
-		/// @brief Store a value to the atomic variable.
-		/// @param value The value to store.
-		/// @param order The memory order for the store operation.
 		auto store(T value,
-		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> void
+		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) noexcept
+		    -> void
 		{
 			(void)order;
 
@@ -82,7 +64,8 @@ export {
 		}
 
 		auto exchange(T value,
-		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> T
+		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) noexcept
+		    -> T
 		{
 			(void)order;
 
@@ -93,19 +76,10 @@ export {
 #endif
 		}
 
-		/// @brief Compare the value of the atomic variable with an expected
-		/// value and exchange it if they match.
-		/// @param expected A reference to the expected value.
-		/// @param desired The value to exchange if the comparison succeeds.
-		/// @param success The memory order for the operation if the comparison
-		/// succeeds.
-		/// @param failure The memory order for the operation if the comparison
-		/// fails.
-		/// @return True if the comparison succeeded and the exchange was
-		/// performed, false otherwise.
 		auto compare_exchange(T &expected, T desired,
 		    MemoryOrder success = MemoryOrder::SequentiallyConsistant,
-		    MemoryOrder failure = MemoryOrder::SequentiallyConsistant) -> bool
+		    MemoryOrder failure = MemoryOrder::SequentiallyConsistant) noexcept
+		    -> bool
 		{
 			(void)success;
 			(void)failure;
@@ -118,11 +92,6 @@ export {
 #endif
 		}
 
-		/// @brief Atomically add a value to the atomic variable and return the
-		/// previous value.
-		/// @param value The value to add.
-		/// @param order The memory order for the operation.
-		/// @return The previous value of the atomic variable.
 		auto fetch_add(T value,
 		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> T
 		{
@@ -135,11 +104,6 @@ export {
 #endif
 		}
 
-		/// @brief Atomically subtract a value from the atomic variable and
-		/// return the previous value.
-		/// @param value The value to subtract.
-		/// @param order The memory order for the operation.
-		/// @return The previous value of the atomic variable.
 		auto fetch_sub(T value,
 		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> T
 		{
@@ -152,11 +116,6 @@ export {
 #endif
 		}
 
-		/// @brief Atomically perform a bitwise OR operation on the atomic
-		/// variable and return the previous value.
-		/// @param value The value to OR with.
-		/// @param order The memory order for the operation.
-		/// @return The previous value of the atomic variable.
 		auto fetch_or(T value,
 		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> T
 		{
@@ -169,11 +128,6 @@ export {
 #endif
 		}
 
-		/// @brief Atomically perform a bitwise AND operation on the atomic
-		/// variable and return the previous value.
-		/// @param value The value to AND with.
-		/// @param order The memory order for the operation.
-		/// @return The previous value of the atomic variable.
 		auto fetch_and(T value,
 		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> T
 		{
@@ -186,11 +140,6 @@ export {
 #endif
 		}
 
-		/// @brief Atomically perform a bitwise XOR operation on the atomic
-		/// variable and return the previous value.
-		/// @param value The value to XOR with.
-		/// @param order The memory order for the operation.
-		/// @return The previous value of the atomic variable.
 		auto fetch_xor(T value,
 		    MemoryOrder order = MemoryOrder::SequentiallyConsistant) -> T
 		{
@@ -212,6 +161,10 @@ export {
 		}
 
 	private:
+#if COMMONLIB_ENABLE_HOSTED
+		friend class Futex;
+#endif
+
 #if defined(_MSC_VER)
 		static auto ptr(T *value)
 		{
@@ -223,7 +176,7 @@ export {
 			return reinterpret_cast<T volatile *>(const_cast<T *>(value));
 		}
 
-		auto load_impl() const -> T
+		auto load_impl() const noexcept -> T
 		{
 			if constexpr (sizeof(T) == 8) {
 				return static_cast<T>(_InterlockedCompareExchange64(
@@ -248,7 +201,7 @@ export {
 			}
 		}
 
-		void store_impl(T value)
+		void store_impl(T value) noexcept
 		{
 			if constexpr (sizeof(T) == 8) {
 				_InterlockedExchange64(reinterpret_cast<long long volatile *>(
@@ -269,7 +222,7 @@ export {
 			}
 		}
 
-		auto exchange_impl(T value) -> T
+		auto exchange_impl(T value) noexcept -> T
 		{
 			if constexpr (sizeof(T) == 8) {
 				return static_cast<T>(_InterlockedExchange64(
@@ -294,7 +247,7 @@ export {
 			}
 		}
 
-		auto compare_exchange_impl(T &expected, T desired) -> bool
+		auto compare_exchange_impl(T &expected, T desired) noexcept -> bool
 		{
 			if constexpr (sizeof(T) == 8) {
 				auto old = _InterlockedCompareExchange64(
