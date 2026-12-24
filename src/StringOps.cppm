@@ -1,3 +1,7 @@
+module;
+
+#include <compare>
+
 export module CommonLib:StringOps;
 
 import :Option;
@@ -175,6 +179,32 @@ export {
 			}
 
 			return true;
+		}
+
+		template<StringLike Other>
+		constexpr auto operator<=>(Other const &other) const
+		    -> std::strong_ordering
+		{
+			usize length {
+				self().size() < other.size() ? self().size() : other.size(),
+			};
+			for (usize i { }; i < length; ++i) {
+				if constexpr (IsSameV<CharTypeT, char>
+				    && IsSameV<RemoveConstRef<decltype(other.data()[i])>,
+				        char>) {
+					auto lhs { static_cast<unsigned char>(self().data()[i]) };
+					auto rhs { static_cast<unsigned char>(other.data()[i]) };
+					if (lhs != rhs)
+						return lhs <=> rhs;
+				} else {
+					if (self().data()[i] < other.data()[i])
+						return std::strong_ordering::less;
+					if (self().data()[i] > other.data()[i])
+						return std::strong_ordering::greater;
+				}
+			}
+
+			return self().size() <=> other.size();
 		}
 
 		template<StringLike Other>

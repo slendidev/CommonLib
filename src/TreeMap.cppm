@@ -184,18 +184,22 @@ export {
 		{
 			return { .front = minimum(m_root), .back = maximum(m_root) };
 		}
+
 		auto size() const -> usize { return m_size; }
 		auto is_empty() const -> bool { return m_size == 0; }
+
 		auto clear() -> void
 		{
 			destroy(m_root);
 			m_root = nullptr;
 			m_size = 0;
 		}
+
 		auto contains(K const &key) const -> bool
 		{
 			return find(key) != nullptr;
 		}
+
 		auto get(K const &key) -> Option<V &>
 		{
 			auto *node = find(key);
@@ -210,6 +214,7 @@ export {
 				return { };
 			return node->entry.value;
 		}
+
 		auto insert(K key, V value) -> Result<void, Errors>
 		{
 			if (find(key))
@@ -219,6 +224,7 @@ export {
 			++m_size;
 			return Result<void, Errors>::Ok();
 		}
+
 		auto insert_or_replace(K key, V value) -> void
 		{
 			if (auto *node = find(key)) {
@@ -228,6 +234,7 @@ export {
 			m_root = insert_node(m_root, nullptr, move(key), move(value));
 			++m_size;
 		}
+
 		auto remove(K const &key) -> Option<V>
 		{
 			auto *node = find(key);
@@ -241,11 +248,13 @@ export {
 
 	private:
 		static auto height(Node *n) -> int { return n ? n->height : 0; }
+
 		static auto update(Node *n) -> void
 		{
 			auto l = height(n->left), r = height(n->right);
 			n->height = 1 + (l > r ? l : r);
 		}
+
 		static auto rotate_left(Node *n) -> Node *
 		{
 			auto *r = n->right;
@@ -259,6 +268,7 @@ export {
 			update(r);
 			return r;
 		}
+
 		static auto rotate_right(Node *n) -> Node *
 		{
 			auto *l = n->left;
@@ -272,6 +282,7 @@ export {
 			update(l);
 			return l;
 		}
+
 		static auto balance(Node *n) -> Node *
 		{
 			update(n);
@@ -287,6 +298,7 @@ export {
 			}
 			return n;
 		}
+
 		static auto insert_node(Node *n, Node *parent, K key, V value) -> Node *
 		{
 			if (!n)
@@ -297,6 +309,7 @@ export {
 				n->right = insert_node(n->right, n, move(key), move(value));
 			return balance(n);
 		}
+
 		static auto detach_min(Node *n, Node *&min) -> Node *
 		{
 			if (!n->left) {
@@ -309,6 +322,7 @@ export {
 			n->left = detach_min(n->left, min);
 			return balance(n);
 		}
+
 		static auto erase_node(Node *n, K const &key) -> Node *
 		{
 			if (key < n->entry.key)
@@ -338,6 +352,7 @@ export {
 			}
 			return balance(n);
 		}
+
 		auto find(K const &key) const -> Node *
 		{
 			auto *n = m_root;
@@ -351,6 +366,7 @@ export {
 			}
 			return nullptr;
 		}
+
 		static auto destroy(Node *n) -> void
 		{
 			if (!n)
@@ -359,6 +375,7 @@ export {
 			destroy(n->right);
 			delete n;
 		}
+
 		Node *m_root { nullptr };
 		usize m_size { 0 };
 	};
