@@ -24,6 +24,7 @@ export {
 	struct WriteNoProgress { };
 	struct InvalidWriteCount { };
 	struct WriteBufferFull { };
+	struct ReadFailed { };
 	}
 
 	using Errors = Error<ErrorsV::HashMapDuplicateKeyError,
@@ -31,7 +32,8 @@ export {
 	    ErrorsV::TreeMapDuplicateKeyError, ErrorsV::InvalidFormat,
 	    ErrorsV::MissingFormatArgument, ErrorsV::UnsupportedFormat,
 	    ErrorsV::WriteFailed, ErrorsV::WriteNoProgress,
-	    ErrorsV::InvalidWriteCount, ErrorsV::WriteBufferFull>;
+	    ErrorsV::InvalidWriteCount, ErrorsV::WriteBufferFull,
+	    ErrorsV::ReadFailed>;
 
 	namespace detail {
 
@@ -128,6 +130,12 @@ export {
 	{
 		return format_display(
 		    StringView { "Writer buffer is full" }, formatter, spec);
+	}
+
+	auto format_display(
+	    ErrorsV::ReadFailed const &, auto &formatter, StringView spec)
+	{
+		return format_display(StringView { "Read failed" }, formatter, spec);
 	}
 
 	auto format_display(Errors const &error, auto &formatter, StringView spec)
