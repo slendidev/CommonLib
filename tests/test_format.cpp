@@ -157,6 +157,20 @@ TEST(Formatting, ReplacementFields)
 	EXPECT_TRUE(missing.unwrap_err().is<ErrorsV::MissingFormatArgument>());
 }
 
+TEST(Formatting, ColorDisplay)
+{
+	static_assert(
+	    CL::format_fixed<9>("{}", Color { 0x000aff80u }) == "#000aff80");
+
+	EXPECT_EQ(CL::format("{}", Color { 0x000affffu }).view(), "#000aff");
+	EXPECT_EQ(CL::format("{}", Color::transparent()).view(), "#00000000");
+	EXPECT_EQ(CL::format("{:>9}", Color::white()).view(), "  #ffffff");
+
+	auto invalid { CL::try_format("{:x}", Color::white()) };
+	ASSERT_TRUE(invalid.is_err());
+	EXPECT_TRUE(invalid.unwrap_err().is<ErrorsV::InvalidFormat>());
+}
+
 TEST(Formatting, DisplayCustomization)
 {
 	EXPECT_EQ(CL::format("{:>16}", ErrorsV::InvalidIndex { }).view(),

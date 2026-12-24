@@ -9,6 +9,7 @@ export import :BitList;
 export import :Bits;
 export import :Box;
 export import :CharConv;
+export import :Color;
 export import :Error;
 export import :Flags;
 export import :FixedString;
