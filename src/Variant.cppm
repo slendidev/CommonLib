@@ -1,5 +1,6 @@
 module;
 
+#include <memory>
 #include <new>
 
 export module CommonLib:Variant;
@@ -28,15 +29,15 @@ export {
 	template<typename... Ts> union VariantStorage;
 
 	template<typename T> union VariantStorage<T> {
-		VariantStorage() { }
-		~VariantStorage() { }
+		constexpr VariantStorage() { }
+		constexpr ~VariantStorage() { }
 
 		T value;
 	};
 
 	template<typename T, typename... Ts> union VariantStorage<T, Ts...> {
-		VariantStorage() { }
-		~VariantStorage() { }
+		constexpr VariantStorage() { }
+		constexpr ~VariantStorage() { }
 
 		T value;
 		VariantStorage<Ts...> next;
@@ -48,11 +49,19 @@ export {
 	struct VariantGet<0, VariantStorage<T, Ts...>> {
 		using Type = T;
 
-		static auto get(VariantStorage<T, Ts...> &s) -> Type &
+		template<typename... Args>
+		static constexpr auto construct(
+		    VariantStorage<T, Ts...> &storage, Args &&...args) -> void
+		{
+			std::construct_at(&storage.value, forward<Args>(args)...);
+		}
+
+		static constexpr auto get(VariantStorage<T, Ts...> &s) -> Type &
 		{
 			return s.value;
 		}
-		static auto get(VariantStorage<T, Ts...> const &s) -> Type const &
+		static constexpr auto get(VariantStorage<T, Ts...> const &s)
+		    -> Type const &
 		{
 			return s.value;
 		}
@@ -60,14 +69,24 @@ export {
 
 	template<int I, typename T, typename... Ts>
 	struct VariantGet<I, VariantStorage<T, Ts...>> {
-		using Type = typename VariantGet<I - 1, VariantStorage<Ts...>>::Type;
+		using Next = VariantGet<I - 1, VariantStorage<Ts...>>;
+		using Type = typename Next::Type;
 
-		static auto get(VariantStorage<T, Ts...> &s) -> Type &
+		template<typename... Args>
+		static constexpr auto construct(
+		    VariantStorage<T, Ts...> &storage, Args &&...args) -> void
+		{
+			std::construct_at(&storage.next);
+			Next::construct(storage.next, forward<Args>(args)...);
+		}
+
+		static constexpr auto get(VariantStorage<T, Ts...> &s) -> Type &
 		{
 			return VariantGet<I - 1, VariantStorage<Ts...>>::get(s.next);
 		}
 
-		static auto get(VariantStorage<T, Ts...> const &s) -> Type const &
+		static constexpr auto get(VariantStorage<T, Ts...> const &s)
+		    -> Type const &
 		{
 			return VariantGet<I - 1, VariantStorage<Ts...>>::get(s.next);
 		}
@@ -118,11 +137,11 @@ export {
 			return v;
 		}
 
-		~Variant() { destroy(); }
+		constexpr ~Variant() { destroy(); }
 
-		Variant(Variant const &other) { copy_from(other); }
+		constexpr Variant(Variant const &other) { copy_from(other); }
 
-		auto operator=(Variant const &other) -> Variant &
+		constexpr auto operator=(Variant const &other) -> Variant &
 		{
 			if (this != &other) {
 				destroy();
@@ -132,9 +151,9 @@ export {
 			return *this;
 		}
 
-		Variant(Variant &&other) { move_from(other); }
+		constexpr Variant(Variant &&other) { move_from(other); }
 
-		auto operator=(Variant &&other) -> Variant &
+		constexpr auto operator=(Variant &&other) -> Variant &
 		{
 			if (this != &other) {
 				destroy();
@@ -197,7 +216,7 @@ export {
 		/// @param visitor The visitor to apply.
 		/// @return The result of applying the visitor.
 		template<typename Visitor>
-		auto visit(Visitor &&visitor) -> decltype(auto)
+		constexpr auto visit(Visitor &&visitor) -> decltype(auto)
 		{
 			return visit_impl(*this, forward<Visitor>(visitor));
 		}
@@ -206,7 +225,7 @@ export {
 		/// @param visitor The visitor to apply.
 		/// @return The result of applying the visitor.
 		template<typename Visitor>
-		auto visit(Visitor &&visitor) const -> decltype(auto)
+		constexpr auto visit(Visitor &&visitor) const -> decltype(auto)
 		{
 			return visit_impl(*this, forward<Visitor>(visitor));
 		}
@@ -246,7 +265,7 @@ export {
 		/// type.
 		/// @tparam T The type to check for.
 		/// @return true if the Variant holds T, false otherwise.
-		template<typename T> auto is() const -> bool
+		template<typename T> constexpr auto is() const -> bool
 		{
 			constexpr int I = detail::VariantIndex<T, Ts...>::value;
 			return m_tag == I;
@@ -257,7 +276,7 @@ export {
 		/// @tparam I The index to check for.
 		/// @return true if the Variant holds the type at index I, false
 		/// otherwise.
-		template<int I> auto is() const -> bool { return m_tag == I; }
+		template<int I> constexpr auto is() const -> bool { return m_tag == I; }
 
 		/// @brief Get the index of the type currently held by the Variant.
 		/// @return The index of the type currently held by the Variant.
@@ -273,7 +292,8 @@ export {
 	private:
 		Variant() = default;
 
-		template<typename Other> auto copy_from(Other const &other) -> void
+		template<typename Other>
+		constexpr auto copy_from(Other const &other) -> void
 		{
 			other.visit([&](auto const &value) {
 				using T = RemoveConstRef<decltype(value)>;
@@ -282,7 +302,7 @@ export {
 			});
 		}
 
-		template<typename Other> auto move_from(Other &other) -> void
+		template<typename Other> constexpr auto move_from(Other &other) -> void
 		{
 			other.visit([&](auto &value) {
 				using T = RemoveConstRef<decltype(value)>;
@@ -304,14 +324,12 @@ export {
 			        self.m_data));
 		}
 
-		template<int I, typename... Args> auto construct(Args &&...args) -> void
+		template<int I, typename... Args>
+		constexpr auto construct(Args &&...args) -> void
 		{
-			using T = typename detail::VariantGet<I,
-			    detail::VariantStorage<Ts...>>::Type;
-
+			detail::VariantGet<I, detail::VariantStorage<Ts...>>::construct(
+			    m_data, forward<Args>(args)...);
 			m_tag = I;
-			new (&detail::VariantGet<I, detail::VariantStorage<Ts...>>::get(
-			    m_data)) T(forward<Args>(args)...);
 		}
 
 		template<int I = 0> auto construct_from_tag_unsafe(usize tag) -> void
@@ -328,9 +346,9 @@ export {
 			}
 		}
 
-		auto destroy() -> void { destroy_impl(); }
+		constexpr auto destroy() -> void { destroy_impl(); }
 
-		template<int I = 0> auto destroy_impl() -> void
+		template<int I = 0> constexpr auto destroy_impl() -> void
 		{
 			if constexpr (I < sizeof...(Ts)) {
 				if (m_tag == I) {
@@ -347,7 +365,8 @@ export {
 		}
 
 		template<int I = 0, typename Self, typename Visitor>
-		static decltype(auto) visit_impl(Self &&self, Visitor &&visitor)
+		static constexpr decltype(auto) visit_impl(
+		    Self &&self, Visitor &&visitor)
 		{
 			if (self.m_tag == I) {
 				return forward<Visitor>(visitor)(

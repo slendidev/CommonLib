@@ -1,5 +1,6 @@
 module;
 
+#include <memory>
 #include <new>
 
 export module CommonLib:Result;
@@ -157,13 +158,13 @@ export {
 
 		constexpr auto construct_ok(T value) -> void
 		{
-			new (&data.ok) T(move_ref(value));
+			std::construct_at(&data.ok, move_ref(value));
 			state = ResultState::Ok;
 		}
 
 		constexpr auto construct_err(E error) -> void
 		{
-			new (&data.err) E(move_ref(error));
+			std::construct_at(&data.err, move_ref(error));
 			state = ResultState::Err;
 		}
 
@@ -216,7 +217,7 @@ export {
 
 		constexpr auto construct_err(E error) -> void
 		{
-			new (&data.err) E(move_ref(error));
+			std::construct_at(&data.err, move_ref(error));
 			state = ResultState::Err;
 		}
 

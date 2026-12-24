@@ -3,7 +3,10 @@ export module CommonLib:UtilityBase;
 export {
 	namespace CL {
 
-	template<typename T> T &&move(T &value) { return static_cast<T &&>(value); }
+	template<typename T> constexpr T &&move(T &value)
+	{
+		return static_cast<T &&>(value);
+	}
 
 	template<typename T> constexpr T &&forward(T &value) noexcept
 	{

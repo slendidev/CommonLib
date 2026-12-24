@@ -1,5 +1,6 @@
 module;
 
+#include <memory>
 #include <new>
 
 export module CommonLib:ArrayList;
@@ -66,7 +67,7 @@ export {
 
 		constexpr ArrayList() = default;
 
-		ArrayList(ArrayList const &other)
+		constexpr ArrayList(ArrayList const &other)
 		{
 			auto result { make(other) };
 			if (result.is_err())
@@ -75,7 +76,7 @@ export {
 			*this = move(result.unwrap());
 		}
 
-		ArrayList(ArrayList &&other)
+		constexpr ArrayList(ArrayList &&other)
 		    : m_data { other.m_data }
 		    , m_size { other.m_size }
 		    , m_capacity { other.m_capacity }
@@ -94,12 +95,12 @@ export {
 			*this = move(result.unwrap());
 		}
 
-		static auto make() -> Result<ArrayList, Errors>
+		static constexpr auto make() -> Result<ArrayList, Errors>
 		{
 			return Result<ArrayList, Errors>::Ok(ArrayList { });
 		}
 
-		static auto make(usize capacity) -> Result<ArrayList, Errors>
+		static constexpr auto make(usize capacity) -> Result<ArrayList, Errors>
 		{
 			ArrayList list { };
 			auto reserve_result { list.reserve(capacity) };
@@ -110,7 +111,8 @@ export {
 			return Result<ArrayList, Errors>::Ok(move(list));
 		}
 
-		static auto make(ArrayList const &other) -> Result<ArrayList, Errors>
+		static constexpr auto make(ArrayList const &other)
+		    -> Result<ArrayList, Errors>
 		{
 			ArrayList list { };
 			auto reserve_result { list.reserve(other.m_size) };
@@ -124,7 +126,8 @@ export {
 			return Result<ArrayList, Errors>::Ok(move(list));
 		}
 
-		static auto make(InitializerList<T> init) -> Result<ArrayList, Errors>
+		static constexpr auto make(InitializerList<T> init)
+		    -> Result<ArrayList, Errors>
 		{
 			ArrayList list { };
 			auto reserve_result { list.reserve(init.size()) };
@@ -138,13 +141,13 @@ export {
 			return Result<ArrayList, Errors>::Ok(move(list));
 		}
 
-		~ArrayList()
+		constexpr ~ArrayList()
 		{
 			clear();
-			deallocate(m_data);
+			deallocate(m_data, m_capacity);
 		}
 
-		auto operator=(ArrayList const &other) -> ArrayList &
+		constexpr auto operator=(ArrayList const &other) -> ArrayList &
 		{
 			if (this == &other)
 				return *this;
@@ -160,13 +163,13 @@ export {
 			return *this;
 		}
 
-		auto operator=(ArrayList &&other) -> ArrayList &
+		constexpr auto operator=(ArrayList &&other) -> ArrayList &
 		{
 			if (this == &other)
 				return *this;
 
 			clear();
-			deallocate(m_data);
+			deallocate(m_data, m_capacity);
 
 			m_data = other.m_data;
 			m_size = other.m_size;
@@ -201,26 +204,29 @@ export {
 
 		/// @brief Add a value to the end of the array list.
 		/// @param value The value to add.
-		auto push(T const &value) -> void { emplace(value); }
+		constexpr auto push(T const &value) -> void { emplace(value); }
 		/// @brief Add a value to the end of the array list.
 		/// @param value The value to add.
-		auto push(T &&value) -> void { emplace(static_cast<T &&>(value)); }
+		constexpr auto push(T &&value) -> void
+		{
+			emplace(static_cast<T &&>(value));
+		}
 
 		/// @brief Construct a value in place at the end of the array list.
 		/// @tparam Args The types of the arguments to construct the value.
 		/// @param args The arguments to construct the value.
-		template<typename... Args> auto emplace(Args &&...args) -> T &
+		template<typename... Args> constexpr auto emplace(Args &&...args) -> T &
 		{
 			auto ensure_result { ensure_capacity(m_size + 1) };
 			if (ensure_result.is_err())
 				panic_error(ensure_result.unwrap_err());
 
-			new (&m_data[m_size]) T(static_cast<Args &&>(args)...);
+			std::construct_at(&m_data[m_size], static_cast<Args &&>(args)...);
 			return m_data[m_size++];
 		}
 
 		/// @brief Remove the last element from the array list.
-		auto pop() -> void
+		constexpr auto pop() -> void
 		{
 			if (m_size == 0)
 				return;
@@ -230,7 +236,7 @@ export {
 		}
 
 		/// @brief Remove all elements from the array list.
-		auto clear() -> void
+		constexpr auto clear() -> void
 		{
 			for (usize i = 0; i < m_size; ++i)
 				m_data[i].~T();
@@ -240,7 +246,7 @@ export {
 
 		/// @brief Ensure that the array list has at least the specified
 		/// capacity.
-		auto reserve(usize capacity) -> Result<void, Errors>
+		constexpr auto reserve(usize capacity) -> Result<void, Errors>
 		{
 			return ensure_capacity(capacity);
 		}
@@ -378,15 +384,27 @@ export {
 		}
 
 	protected:
-		static auto allocate(usize capacity) -> T *
+		static constexpr auto allocate(usize capacity) -> T *
 		{
-			return static_cast<T *>(
-			    ::operator new(sizeof(T) * capacity, std::nothrow));
+			if consteval {
+				return std::allocator<T> { }.allocate(capacity);
+			} else {
+				return static_cast<T *>(
+				    ::operator new(sizeof(T) * capacity, std::nothrow));
+			}
 		}
 
-		static auto deallocate(T *data) -> void { ::operator delete(data); }
+		static constexpr auto deallocate(T *data, usize capacity) -> void
+		{
+			if consteval {
+				if (data)
+					std::allocator<T> { }.deallocate(data, capacity);
+			} else {
+				::operator delete(data);
+			}
+		}
 
-		auto ensure_capacity(usize wanted) -> Result<void, Errors>
+		constexpr auto ensure_capacity(usize wanted) -> Result<void, Errors>
 		{
 			if (wanted <= m_capacity)
 				return Result<void, Errors>::Ok();
@@ -401,12 +419,12 @@ export {
 				return Result<void, Errors>::Err(ErrorsV::OutOfMemory { });
 
 			for (usize i = 0; i < m_size; ++i)
-				new (&new_data[i]) T(static_cast<T &&>(m_data[i]));
+				std::construct_at(&new_data[i], static_cast<T &&>(m_data[i]));
 
 			for (usize i = 0; i < m_size; ++i)
 				m_data[i].~T();
 
-			deallocate(m_data);
+			deallocate(m_data, m_capacity);
 
 			m_data = new_data;
 			m_capacity = new_capacity;

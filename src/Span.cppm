@@ -57,7 +57,7 @@ export {
 
 		constexpr Span() = default;
 
-		explicit Span(T *data, usize size)
+		constexpr explicit Span(T *data, usize size)
 		    : m_data { data }
 		    , m_size { size }
 		{
