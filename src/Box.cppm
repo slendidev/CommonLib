@@ -30,11 +30,6 @@ export {
 			*this = move(result.unwrap());
 		}
 
-		static auto make() -> Result<Box, Errors>
-		{
-			return Result<Box, Errors>::Ok(Box(RawTag { }));
-		}
-
 		template<typename... Args>
 		static auto make(Args &&...args) -> Result<Box, Errors>
 		{
@@ -63,8 +58,7 @@ export {
 		template<typename U>
 		requires(!SameAs<T, U> && IsConvertibleV<U *, T *>
 		    && (SameAs<RemoveConstT<T>, RemoveConstT<U>>
-		        || HasVirtualDestructorV<T>))
-		Box(Box<U> &&other) noexcept
+		        || HasVirtualDestructorV<T>)) Box(Box<U> &&other) noexcept
 		    : m_data { other.m_data }
 		{
 			other.m_data = nullptr;

@@ -31,7 +31,7 @@ export {
 
 		template<typename... Args>
 		requires(!(sizeof...(Args) == 1
-		    && (SameAs<RemoveConstRef<Args>, Rc<T>> || ...)))
+		            && (SameAs<RemoveConstRef<Args>, Rc<T>> || ...)))
 		    && requires(Args &&...args) { T(forward<Args>(args)...); }
 		explicit Rc(Args &&...args)
 		{
@@ -40,11 +40,6 @@ export {
 				panic_error(result.unwrap_err());
 
 			*this = move(result.unwrap());
-		}
-
-		static auto make() -> Result<Rc, Errors>
-		{
-			return Result<Rc, Errors>::Ok(Rc(RawTag { }));
 		}
 
 		template<typename... Args>
@@ -58,16 +53,16 @@ export {
 
 			T *ptr = new (ptr_mem) T(forward<Args>(args)...);
 
-			void *refs_mem = ::operator new(sizeof(detail::RcControl), std::nothrow);
+			void *refs_mem
+			    = ::operator new(sizeof(detail::RcControl), std::nothrow);
 			if (refs_mem == nullptr) {
 				delete ptr;
 				return Result<Rc, Errors>::Err(ErrorsV::OutOfMemory { });
 			}
 
-			auto *refs = new (refs_mem) detail::RcControl {
-				1, const_cast<void *>(static_cast<void const *>(ptr)),
-				[](void *object) { delete static_cast<T *>(object); }
-			};
+			auto *refs = new (refs_mem) detail::RcControl { 1,
+				const_cast<void *>(static_cast<void const *>(ptr)),
+				[](void *object) { delete static_cast<T *>(object); } };
 
 			Rc rc(RawTag { });
 			rc.m_ptr = ptr;
@@ -111,7 +106,8 @@ export {
 		template<typename U>
 		requires(!SameAs<T, U> && IsConvertibleV<U *, T *>)
 		Rc(Rc<U> const &other) noexcept
-		    : m_ptr { other.m_ptr }, m_refs { other.m_refs }
+		    : m_ptr { other.m_ptr }
+		    , m_refs { other.m_refs }
 		{
 			if (m_refs)
 				++m_refs->refs;
@@ -120,7 +116,8 @@ export {
 		template<typename U>
 		requires(!SameAs<T, U> && IsConvertibleV<U *, T *>)
 		Rc(Rc<U> &&other) noexcept
-		    : m_ptr { other.m_ptr }, m_refs { other.m_refs }
+		    : m_ptr { other.m_ptr }
+		    , m_refs { other.m_refs }
 		{
 			other.m_ptr = nullptr;
 			other.m_refs = nullptr;
