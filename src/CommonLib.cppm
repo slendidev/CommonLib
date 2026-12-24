@@ -27,13 +27,20 @@ export import :Platform;
 export import :Queue;
 export import :Range;
 export import :Rc;
+export import :Reader;
 export import :Result;
+#if COMMONLIB_ENABLE_HOSTED
+export import :Stdio;
+#endif
 export import :StringOps;
 export import :Span;
 export import :String;
 export import :StringView;
 export import :StringWriter;
 export import :Sync;
+#if COMMONLIB_ENABLE_HOSTED
+export import :Thread;
+#endif
 export import :TypeTraits;
 export import :TypeList;
 export import :TreeMap;

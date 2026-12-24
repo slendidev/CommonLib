@@ -3,24 +3,24 @@ add_library(CommonLib OBJECT)
 file(GLOB_RECURSE COMMONLIB_MODULE_SOURCES CONFIGURE_DEPENDS
      "${CMAKE_CURRENT_SOURCE_DIR}/*.cppm")
 
-if(NOT DEFINED COMMONLIB_PLATFORM OR COMMONLIB_PLATFORM STREQUAL "")
-  set(_COMMONLIB_PLATFORM_DEFAULT nix)
-  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-    set(_COMMONLIB_PLATFORM_DEFAULT win)
-  endif()
+target_compile_definitions(
+  CommonLib PUBLIC COMMONLIB_ENABLE_HOSTED=$<BOOL:${COMMONLIB_ENABLE_HOSTED}>)
 
-  set(COMMONLIB_PLATFORM
-      "${_COMMONLIB_PLATFORM_DEFAULT}"
-      CACHE STRING "CommonLib platform backend (nix, win, none)")
+if(NOT COMMONLIB_ENABLE_HOSTED)
+  list(FILTER COMMONLIB_MODULE_SOURCES EXCLUDE REGEX "/(Stdio|Thread)\\.cppm$")
 endif()
-
-string(TOLOWER "${COMMONLIB_PLATFORM}" COMMONLIB_PLATFORM)
-set_property(CACHE COMMONLIB_PLATFORM PROPERTY STRINGS nix win none)
 
 if(COMMONLIB_PLATFORM STREQUAL "nix")
   set(COMMONLIB_PLATFORM_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/platforms/nix.cpp")
+  if(COMMONLIB_ENABLE_HOSTED)
+    find_package(Threads REQUIRED)
+    target_link_libraries(CommonLib PUBLIC Threads::Threads)
+  endif()
 elseif(COMMONLIB_PLATFORM STREQUAL "win")
   set(COMMONLIB_PLATFORM_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/platforms/win.cpp")
+  if(COMMONLIB_ENABLE_HOSTED)
+    target_link_libraries(CommonLib PUBLIC synchronization)
+  endif()
 elseif(COMMONLIB_PLATFORM STREQUAL "none")
   set(COMMONLIB_PLATFORM_SOURCE
       "${CMAKE_CURRENT_SOURCE_DIR}/platforms/none.cpp")

@@ -10,6 +10,9 @@ import :FixedString;
 import :FixedStringWriter;
 import :Result;
 import :Span;
+#if COMMONLIB_ENABLE_HOSTED
+import :Stdio;
+#endif
 import :String;
 import :StringView;
 import :StringWriter;
@@ -587,6 +590,32 @@ export {
 			return detail::format_into(formatter, pattern, args...);
 		}
 	}
+
+#if COMMONLIB_ENABLE_HOSTED
+	template<typename... Args>
+	auto print(StringView pattern, Args const &...args) -> void
+	{
+		auto output { standard_output().lock() };
+		auto result { format_to(output, pattern, args...) };
+		if (result.is_err())
+			panic_error(result.unwrap_err());
+	}
+
+	template<typename... Args>
+	auto println(StringView pattern = { }, Args const &...args) -> void
+	{
+		auto output { standard_output().lock() };
+		WriterRef writer { output };
+		Formatter formatter { writer };
+		auto result { detail::format_into(formatter, pattern, args...) };
+		if (result.is_err())
+			panic_error(result.unwrap_err());
+
+		auto newline { formatter.emit("\n") };
+		if (newline.is_err())
+			panic_error(newline.unwrap_err());
+	}
+#endif
 
 	template<usize Capacity, typename... Args>
 	constexpr auto format_fixed(StringView pattern, Args const &...args)
