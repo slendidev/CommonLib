@@ -181,8 +181,23 @@ export {
 			return true;
 		}
 
+		template<typename OtherDerived, typename OtherCharT>
+		constexpr auto operator<=>(
+		    StringViewOps<OtherDerived, OtherCharT> const &other) const
+		    -> std::strong_ordering
+		{
+			return compare(self(), other.self());
+		}
+
 		template<StringLike Other, typename Self>
 		constexpr auto operator<=>(this Self const &self, Other const &other)
+		    -> std::strong_ordering
+		{
+			return compare(self, other);
+		}
+
+		template<StringLike Self, StringLike Other>
+		static constexpr auto compare(Self const &self, Other const &other)
 		    -> std::strong_ordering
 		{
 			usize length {
