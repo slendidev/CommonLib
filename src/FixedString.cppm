@@ -82,7 +82,7 @@ export {
 			m_data[m_size] = '\0';
 		}
 
-		auto append(BaseStringView<CharTypeT> const &string) -> void
+		constexpr auto append(BaseStringView<CharTypeT> const &string) -> void
 		{
 			usize available = CapacityT - m_size;
 			usize to_copy = string.size();
@@ -129,20 +129,21 @@ export {
 	template<usize CapacityT>
 	using FixedString = BaseFixedString<char, CapacityT>;
 
+	template<usize N>
+	constexpr auto format_display(
+	    BaseFixedString<char, N> const &value, auto &formatter, StringView spec)
+	{
+		return format_display(value.view(), formatter, spec);
+	}
+
+	template<usize N>
+	constexpr auto format_debug(
+	    BaseFixedString<char, N> const &value, auto &formatter, StringView spec)
+	{
+		return format_debug(value.view(), formatter, spec);
+	}
+
 	namespace detail::adl {
-
-	template<usize N>
-	inline auto to_display_string(BaseFixedString<char, N> const &value)
-	    -> String
-	{
-		return String(value.view());
-	}
-
-	template<usize N>
-	inline auto to_debug_string(BaseFixedString<char, N> const &value) -> String
-	{
-		return String(value.view());
-	}
 
 	template<usize N>
 	inline auto to_hash(BaseFixedString<char, N> const &value) -> usize

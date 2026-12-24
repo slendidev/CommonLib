@@ -2,55 +2,14 @@ export module CommonLib:Error;
 
 export import :Errors;
 
+import :Format;
 import :Result;
 import :String;
 import :TypeTraits;
-import :Utility;
-import :Variant;
+import :UtilityBase;
 
 export {
 	namespace CL {
-
-	struct ErasedError;
-
-	namespace detail {
-
-	template<typename...> using VoidT = void;
-
-	template<typename T> struct AlwaysFalse {
-		static constexpr bool Value = false;
-	};
-
-	template<typename T> struct IsErasedError {
-		static constexpr bool Value = false;
-	};
-
-	template<typename... Es> struct IsVariantError {
-		static constexpr bool Value = false;
-	};
-
-	template<typename... Es> struct IsVariantError<Variant<Es...>> {
-		static constexpr bool Value = true;
-	};
-
-	template<typename T, typename = void> struct HasDisplayString {
-		static constexpr bool Value = false;
-	};
-
-	template<typename T>
-	struct HasDisplayString<T,
-	    VoidT<decltype(String(to_display_string(declval<T>())))>> {
-		static constexpr bool Value = true;
-	};
-
-	template<typename T>
-	inline constexpr bool HasDisplayStringV = HasDisplayString<T>::Value;
-
-	template<typename T> auto erase_error_value(T &&value) -> ErasedError;
-	template<typename VariantType, int I = 0>
-	auto erase_error_variant(VariantType const &error) -> ErasedError;
-
-	}
 
 	struct ErasedError {
 		ErasedError() = default;
@@ -85,23 +44,18 @@ export {
 		String m_message;
 	};
 
-	namespace detail {
-
-	template<> struct IsErasedError<ErasedError> {
-		static constexpr bool Value = true;
-	};
-
-	}
-
 	template<typename E> auto ErasedError::from(E &&error) -> ErasedError
 	{
-		using ErrorType = RemoveConstRef<E>;
-
-		if constexpr (detail::IsErasedError<ErrorType>::Value)
+		if constexpr (IsSameV<RemoveConstRef<E>, ErasedError>)
 			return forward<E>(error);
+		else
+			return ErasedError(CL::format("{}", error));
+	}
 
-		using detail::adl::to_display_string;
-		return ErasedError(String(to_display_string(forward<E>(error))));
+	inline auto format_display(ErasedError const &error, Formatter &formatter,
+	    StringView spec) -> FormatResult
+	{
+		return format_display(error.message(), formatter, spec);
 	}
 
 	template<typename T> using Fallible = Result<T, ErasedError>;

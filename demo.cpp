@@ -11,6 +11,33 @@ enum class DemoFlags : u8 {
 	Exec = 1 << 2,
 };
 
+struct DemoPoint {
+	int x;
+	int y;
+};
+
+auto format_display(DemoPoint const &point, Formatter &formatter,
+    StringView spec) -> FormatResult
+{
+	if (spec.is_empty())
+		return format_to(formatter.writer(), "({}, {})", point.x, point.y);
+	if (spec == "csv")
+		return format_to(formatter.writer(), "{},{}", point.x, point.y);
+	return formatter.invalid();
+}
+
+auto format_debug(DemoPoint const &point, Formatter &formatter, StringView spec)
+    -> FormatResult
+{
+	if (spec == "csv")
+		return format_to(
+		    formatter.writer(), "DemoPoint({},{})", point.x, point.y);
+	if (!spec.is_empty())
+		return formatter.invalid();
+	return format_to(
+	    formatter.writer(), "DemoPoint {{ x: {}, y: {} }}", point.x, point.y);
+}
+
 auto main() -> int
 {
 	static_assert(IsIntegralV<int>);
@@ -20,6 +47,13 @@ auto main() -> int
 	static_assert(SameAs<TypeListAtT<1, TypeList<int, char, bool>>, char>);
 
 	std::println("CommonLib demo");
+	auto formatted { CL::format("display: {} debug: {:?} hex: {:08x}",
+		DemoPoint { 3, 5 }, DemoPoint { 3, 5 }, 42) };
+	std::println("{}", formatted.c_str());
+	std::println("csv: {}", CL::format("{:csv}", DemoPoint { 3, 5 }).c_str());
+	auto formatted_values { CL::format("{:?} {} {:?} {} {}", String("hello"),
+		StringView("world"), 'x', true, ErrorsV::InvalidIndex { }) };
+	std::println("{}", formatted_values.c_str());
 
 	auto aligned_down { Memory::align_down<usize>(37, 8) };
 	auto aligned_up { Memory::align_up<usize>(37, 8) };

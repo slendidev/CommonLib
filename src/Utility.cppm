@@ -9,34 +9,14 @@ export import :UtilityBase;
 export {
 	namespace CL {
 
-	template<typename CharTypeT> struct BaseString;
 	template<typename CharTypeT> struct BaseStringView;
 
 	namespace detail::adl {
 
 	constexpr auto hash_string(BaseStringView<char> const) -> usize;
-	auto to_display_string(BaseStringView<char> const) -> BaseString<char>;
-	auto to_display_string(char const *) -> BaseString<char>;
-
-	auto to_debug_string(BaseStringView<char> const) -> BaseString<char>;
-	auto to_debug_string(char const *) -> BaseString<char>;
 
 	auto to_hash(BaseStringView<char> const) -> usize;
 	auto to_hash(char const *) -> usize;
-
-	template<typename T>
-	requires requires(T const &value) { value.view(); }
-	constexpr auto to_display_string(T const &value)
-	{
-		return to_display_string(value.view());
-	}
-
-	template<typename T>
-	requires requires(T const &value) { value.view(); }
-	constexpr auto to_debug_string(T const &value)
-	{
-		return to_debug_string(value.view());
-	}
 
 	template<typename T>
 	requires requires(T const &value) { value.view(); }
@@ -53,24 +33,6 @@ export {
 	}
 
 	}
-
-	inline constexpr struct ToDisplayStringFn {
-		template<typename T>
-		constexpr auto operator()(T &&value) const -> decltype(auto)
-		{
-			using detail::adl::to_display_string;
-			return to_display_string(forward<T>(value));
-		}
-	} to_display_string { };
-
-	inline constexpr struct ToDebugStringFn {
-		template<typename T>
-		constexpr auto operator()(T &&value) const -> decltype(auto)
-		{
-			using detail::adl::to_debug_string;
-			return to_debug_string(forward<T>(value));
-		}
-	} to_debug_string { };
 
 	inline constexpr struct ToHashFn {
 		template<typename T>
@@ -144,29 +106,6 @@ export constexpr auto CL::detail::adl::hash_string(StringView const value)
 	}
 
 	return hash;
-}
-
-export inline auto CL::detail::adl::to_display_string(StringView const value)
-    -> String
-{
-	return String(value);
-}
-
-export inline auto CL::detail::adl::to_display_string(char const *value)
-    -> String
-{
-	return String(value);
-}
-
-export inline auto CL::detail::adl::to_debug_string(StringView const value)
-    -> String
-{
-	return String(value);
-}
-
-export inline auto CL::detail::adl::to_debug_string(char const *value) -> String
-{
-	return String(value);
 }
 
 export inline auto CL::detail::adl::to_hash(StringView const value) -> usize

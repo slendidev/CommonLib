@@ -65,7 +65,7 @@ export {
 			}
 		};
 
-		BaseString()
+		constexpr BaseString()
 		{
 			auto result { make() };
 			if (result.is_err())
@@ -74,7 +74,7 @@ export {
 			*this = move(result.unwrap());
 		}
 
-		BaseString(CharTypeT const *cstring)
+		constexpr BaseString(CharTypeT const *cstring)
 		{
 			auto result { make(cstring) };
 			if (result.is_err())
@@ -83,7 +83,7 @@ export {
 			*this = move(result.unwrap());
 		}
 
-		explicit BaseString(BaseStringView<CharTypeT> const &string)
+		constexpr explicit BaseString(BaseStringView<CharTypeT> const &string)
 		{
 			auto result { make(string) };
 			if (result.is_err())
@@ -92,17 +92,18 @@ export {
 			*this = move(result.unwrap());
 		}
 
-		static auto make() -> Result<BaseString, Errors>
+		static constexpr auto make() -> Result<BaseString, Errors>
 		{
 			return make(BaseStringView<CharTypeT> { });
 		}
 
-		static auto make(CharTypeT const *cstring) -> Result<BaseString, Errors>
+		static constexpr auto make(CharTypeT const *cstring)
+		    -> Result<BaseString, Errors>
 		{
 			return make(BaseStringView<CharTypeT> { cstring });
 		}
 
-		static auto make(BaseStringView<CharTypeT> const &string)
+		static constexpr auto make(BaseStringView<CharTypeT> const &string)
 		    -> Result<BaseString, Errors>
 		{
 			auto data_result { ArrayList<CharTypeT>::make(string.size() + 1) };
@@ -189,7 +190,7 @@ export {
 		}
 
 		/// @brief Clear the string, making it empty.
-		auto clear() -> void
+		constexpr auto clear() -> void
 		{
 			m_data.clear();
 			m_data.push('\0');
@@ -197,7 +198,7 @@ export {
 
 		/// @brief Append a character to the end of the string.
 		/// @param ch The character to append.
-		auto append(CharTypeT ch) -> void
+		constexpr auto append(CharTypeT ch) -> void
 		{
 			m_data.pop();
 			m_data.push(ch);
@@ -206,7 +207,7 @@ export {
 
 		/// @brief Append a string to the end of the string.
 		/// @param string The string to append.
-		auto append(BaseStringView<CharTypeT> const &string) -> void
+		constexpr auto append(BaseStringView<CharTypeT> const &string) -> void
 		{
 			m_data.pop();
 			auto reserve_result { m_data.reserve(size() + string.size() + 1) };
@@ -219,13 +220,14 @@ export {
 			m_data.push('\0');
 		}
 
-		auto operator+=(CharTypeT ch) -> BaseString &
+		constexpr auto operator+=(CharTypeT ch) -> BaseString &
 		{
 			append(ch);
 			return *this;
 		}
 
-		auto operator+=(BaseStringView<CharTypeT> const &string) -> BaseString &
+		constexpr auto operator+=(BaseStringView<CharTypeT> const &string)
+		    -> BaseString &
 		{
 			append(string);
 			return *this;
@@ -242,13 +244,13 @@ export {
 		}
 
 	private:
-		explicit BaseString(RawTag) { }
+		constexpr explicit BaseString(RawTag) { }
 
 		ArrayList<CharTypeT> m_data;
 	};
 
 	template<typename CharTypeT>
-	auto operator+(BaseString<CharTypeT> const &lhs,
+	constexpr auto operator+(BaseString<CharTypeT> const &lhs,
 	    BaseStringView<CharTypeT> const &rhs) -> BaseString<CharTypeT>
 	{
 		BaseString<CharTypeT> result(lhs.view());
@@ -257,6 +259,18 @@ export {
 	}
 
 	using String = BaseString<char>;
+
+	constexpr auto format_display(
+	    String const &value, auto &formatter, StringView spec)
+	{
+		return format_display(value.view(), formatter, spec);
+	}
+
+	constexpr auto format_debug(
+	    String const &value, auto &formatter, StringView spec)
+	{
+		return format_debug(value.view(), formatter, spec);
+	}
 
 	}
 }

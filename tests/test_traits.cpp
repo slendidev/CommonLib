@@ -78,8 +78,8 @@ TEST(Traits, UtilityHelpers)
 	EXPECT_EQ(to_hash(7u), 7u);
 	EXPECT_EQ(to_hash(7), static_cast<usize>(7));
 	EXPECT_EQ(to_hash(StringView("abc")), to_hash(String("abc")));
-	EXPECT_EQ(to_display_string("abc"), String("abc"));
-	EXPECT_EQ(to_debug_string(StringView("abc")), String("abc"));
+	EXPECT_EQ(CL::format("{}", "abc"), String("abc"));
+	EXPECT_EQ(CL::format("{:?}", StringView("abc")), String("\"abc\""));
 	swap(a, b);
 	EXPECT_EQ(a, 2);
 	EXPECT_EQ(b, 1);

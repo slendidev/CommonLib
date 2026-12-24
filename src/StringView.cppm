@@ -250,5 +250,126 @@ export {
 
 	using StringView = BaseStringView<char>;
 
+	namespace detail {
+
+	template<typename F> struct TextOptions {
+		typename F::Alignment alignment;
+		usize precision { };
+		bool has_precision { };
+	};
+
+	inline constexpr auto text_digit(char c) -> bool
+	{
+		return c >= '0' && c <= '9';
+	}
+	inline constexpr auto text_number(StringView raw, usize &i, usize &value)
+	    -> bool
+	{
+		while (i < raw.size() && text_digit(raw.data()[i])) {
+			usize digit { static_cast<usize>(raw.data()[i++] - '0') };
+			if (value > (static_cast<usize>(-1) - digit) / 10)
+				return false;
+			value = value * 10 + digit;
+		}
+		return true;
+	}
+
+	template<typename F>
+	inline constexpr auto parse_text_options(
+	    StringView raw, TextOptions<F> &options) -> bool
+	{
+		usize i { };
+		F::parse_alignment(raw, i, options.alignment);
+		if (i < raw.size() && raw.data()[i] == '0')
+			return false;
+		if (!F::parse_width(raw, i, options.alignment))
+			return false;
+		if (i < raw.size() && raw.data()[i] == '.') {
+			++i;
+			options.has_precision = true;
+			if (i == raw.size() || !text_digit(raw.data()[i])
+			    || !text_number(raw, i, options.precision))
+				return false;
+		}
+		return i == raw.size();
+	}
+
+	inline constexpr auto text_prefix(StringView text, auto const &options)
+	    -> StringView
+	{
+		if (options.has_precision && text.size() > options.precision)
+			return StringView(text.data(), options.precision);
+
+		return text;
+	}
+
+	inline constexpr auto debug_escape(char ch, char quote) -> char const *
+	{
+		switch (ch) {
+		case '\n':
+			return "\\n";
+		case '\r':
+			return "\\r";
+		case '\t':
+			return "\\t";
+		case '\0':
+			return "\\0";
+		case '\\':
+			return "\\\\";
+		default:
+			return ch == quote ? (quote == '\'' ? "\\'" : "\\\"") : nullptr;
+		}
+	}
+
+	template<typename F>
+	constexpr auto quote_text(
+	    F &formatter, StringView text, char quote, StringView raw)
+	{
+		TextOptions<F> options;
+		if (!parse_text_options(raw, options))
+			return formatter.invalid();
+
+		text = text_prefix(text, options);
+		usize size { 2 };
+		for (usize i { }; i < text.size(); ++i)
+			size += debug_escape(text.data()[i], quote) ? 2 : 1;
+
+		return formatter.field(size, options.alignment, '<', [&] {
+			auto result { formatter.emit(StringView(&quote, 1)) };
+			if (result.is_err())
+				return result;
+
+			for (usize i { }; i < text.size(); ++i) {
+				auto const *ch { text.data() + i };
+				auto const *escape { debug_escape(*ch, quote) };
+				result = formatter.emit(
+				    escape ? StringView(escape, 2) : StringView(ch, 1));
+				if (result.is_err())
+					return result;
+			}
+
+			return formatter.emit(StringView(&quote, 1));
+		});
+	}
+
+	}
+
+	template<typename F>
+	constexpr auto format_display(
+	    StringView value, F &formatter, StringView raw)
+	{
+		detail::TextOptions<F> options;
+		if (!detail::parse_text_options(raw, options))
+			return formatter.invalid();
+		value = detail::text_prefix(value, options);
+		return formatter.field(value, options.alignment);
+	}
+
+	constexpr auto format_debug(
+	    StringView value, auto &formatter, StringView raw)
+	{
+		return detail::quote_text(formatter, value, '"', raw);
+	}
+
 	}
 }
