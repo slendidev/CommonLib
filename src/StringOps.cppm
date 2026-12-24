@@ -181,6 +181,17 @@ export {
 			return true;
 		}
 
+		constexpr auto operator==(CharTypeT const *other) const -> bool
+		{
+			return *this == BaseStringView<CharTypeT>(other);
+		}
+
+		constexpr auto operator<=>(CharTypeT const *other) const
+		    -> std::strong_ordering
+		{
+			return compare(self(), BaseStringView<CharTypeT>(other));
+		}
+
 		template<typename OtherDerived, typename OtherCharT>
 		constexpr auto operator<=>(
 		    StringViewOps<OtherDerived, OtherCharT> const &other) const
