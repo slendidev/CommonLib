@@ -27,6 +27,30 @@ TEST(Strings, StringViewConstructionAndSearch)
 	EXPECT_NE(text, StringView("hello"));
 }
 
+TEST(Strings, CStringComparison)
+{
+	constexpr StringView text { "csv" };
+	static_assert(text == "csv");
+	static_assert("csv" == text);
+	static_assert(text != "cs");
+	static_assert("csvx" != text);
+	static_assert(text < "csvx");
+	static_assert("cs" < text);
+	static_assert(StringView { } == "");
+
+	char const *pointer { "csv" };
+	EXPECT_TRUE(text == pointer);
+	EXPECT_TRUE(pointer == text);
+	EXPECT_TRUE(text <= pointer);
+	EXPECT_TRUE(pointer >= text);
+
+	char const bytes[] { 'c', 's', 'v', 'x' };
+	EXPECT_TRUE(StringView(bytes, 3) == pointer);
+	EXPECT_FALSE(StringView("a\0b", 3) == "a");
+	EXPECT_TRUE(String("csv") == pointer);
+	EXPECT_TRUE(pointer == FixedString<8>("csv"));
+}
+
 TEST(Strings, StringViewUtf8Iteration)
 {
 	StringView text {
