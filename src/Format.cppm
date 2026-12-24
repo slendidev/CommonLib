@@ -558,7 +558,12 @@ export {
 				if (result.is_err())
 					return result;
 			} else {
-				auto result { formatter.emit(StringView(&c, 1)) };
+				auto start { i - 1 };
+				while (i < pattern.size() && pattern.data()[i] != '{'
+				    && pattern.data()[i] != '}')
+					++i;
+				auto result { formatter.emit(
+					StringView(pattern.data() + start, i - start)) };
 				if (result.is_err())
 					return result;
 			}

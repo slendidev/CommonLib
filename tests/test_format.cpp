@@ -131,6 +131,9 @@ TEST(Formatting, TypedErrors)
 
 TEST(Formatting, ReplacementFields)
 {
+	EXPECT_EQ(CL::format("{{é}} {} – {}", "volume", 100).view(),
+	    StringView("{é} volume – 100"));
+
 	EXPECT_EQ(CL::format("{{{1}}} {0} {1}", "left", "right").view(),
 	    StringView("{right} left right"));
 	EXPECT_EQ(CL::format("{answer_1:#06x} {0}", CL::arg("answer_1", 42)).view(),
