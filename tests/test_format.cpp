@@ -163,10 +163,10 @@ TEST(Formatting, ColorDisplay)
 	    CL::format_fixed<9>("{}", Color { 0x000aff80u }) == "#000aff80");
 
 	EXPECT_EQ(CL::format("{}", Color { 0x000affffu }).view(), "#000aff");
-	EXPECT_EQ(CL::format("{}", Color::transparent()).view(), "#00000000");
-	EXPECT_EQ(CL::format("{:>9}", Color::white()).view(), "  #ffffff");
+	EXPECT_EQ(CL::format("{}", Color<>::transparent()).view(), "#00000000");
+	EXPECT_EQ(CL::format("{:>9}", Color<>::white()).view(), "  #ffffff");
 
-	auto invalid { CL::try_format("{:x}", Color::white()) };
+	auto invalid { CL::try_format("{:x}", Color<>::white()) };
 	ASSERT_TRUE(invalid.is_err());
 	EXPECT_TRUE(invalid.unwrap_err().is<ErrorsV::InvalidFormat>());
 }

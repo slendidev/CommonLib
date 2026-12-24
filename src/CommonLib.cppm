@@ -10,6 +10,7 @@ export import :Bits;
 export import :Box;
 export import :CharConv;
 export import :Color;
+export import :ColorMath;
 export import :Error;
 export import :Flags;
 export import :FixedString;

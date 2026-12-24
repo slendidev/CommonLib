@@ -46,7 +46,7 @@ auto main() -> int
 	static_assert(SameAs<TypeListAtT<1, TypeList<int, char, bool>>, char>);
 
 	CL::println("CommonLib demo");
-	CL::println("Colors: {} and {}", Color::blue(), Color { 0x662f2f80u });
+	CL::println("Colors: {} and {}", Color<>::blue(), Color { 0x662f2f80u });
 	auto formatted { CL::format("display: {} debug: {:?} hex: {:08x}",
 		DemoPoint { 3, 5 }, DemoPoint { 3, 5 }, 42) };
 	CL::println("{}", formatted.c_str());

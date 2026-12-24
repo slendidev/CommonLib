@@ -1,6 +1,7 @@
 module;
 
 #include <cmath>
+#include <limits>
 
 export module CommonLib:Math;
 
@@ -136,6 +137,19 @@ template<typename T> constexpr T clamp(T x, T lo, T hi) noexcept
 	return min(max(x, lo), hi);
 }
 
+// Clamp to [0, 1], treating NaN as zero.
+template<typename F>
+requires IsFloatingPointV<F> constexpr auto saturate(F x) noexcept -> F
+{
+	return x > F(0) ? min(x, F(1)) : F(0);
+}
+
+template<typename F>
+requires IsFloatingPointV<F> constexpr auto lerp(F x, F y, F t) noexcept -> F
+{
+	return x + (y - x) * t;
+}
+
 template<typename T> constexpr auto median3(T a, T b, T c) -> T
 {
 	if (a > b) {
@@ -183,6 +197,58 @@ template<typename F>
 requires IsFloatingPointV<F> constexpr F pow(F x, F y) noexcept
 {
 	return std::pow(x, y);
+}
+
+// Angles expressed in turns, with results normalized to [0, 1).
+template<typename F>
+requires IsFloatingPointV<F> constexpr auto wrap_turns(F turns) noexcept -> F
+{
+	F const magnitude = max(turns, -turns);
+	constexpr F whole_limit = pow(
+	    F(std::numeric_limits<F>::radix), std::numeric_limits<F>::digits - 1);
+	if (!(magnitude < whole_limit))
+		return F(0);
+
+	constexpr F integer_limit
+	    = pow(F(2), std::numeric_limits<unsigned long long>::digits);
+	F remainder;
+	if (magnitude < integer_limit) {
+		remainder = magnitude - F(static_cast<unsigned long long>(magnitude));
+	} else {
+		if consteval {
+			// Extended formats can retain fractions beyond the integer range.
+			remainder = magnitude;
+			for (F place = whole_limit / F(2); place >= F(1); place /= F(2)) {
+				if (remainder >= place)
+					remainder -= place;
+			}
+		} else {
+			remainder = fmod(magnitude, F(1));
+		}
+	}
+
+	if (turns < F(0) && remainder != F(0))
+		remainder = F(1) - remainder;
+
+	return remainder < F(1) ? remainder : F(0);
+}
+
+// Interpolate along the shortest arc.
+template<typename F>
+requires IsFloatingPointV<F>
+constexpr auto lerp_turns(F from, F to, F t) noexcept -> F
+{
+	from = wrap_turns(from);
+	to = wrap_turns(to);
+
+	F delta = to - from;
+
+	if (delta > F(0.5))
+		delta -= F(1);
+	else if (delta < F(-0.5))
+		delta += F(1);
+
+	return wrap_turns(from + delta * t);
 }
 
 }
