@@ -593,6 +593,7 @@ export {
 
 #if COMMONLIB_ENABLE_HOSTED
 	template<typename... Args>
+	requires(sizeof...(Args) > 0)
 	auto print(StringView pattern, Args const &...args) -> void
 	{
 		auto output { standard_output().lock() };
@@ -601,8 +602,14 @@ export {
 			panic_error(result.unwrap_err());
 	}
 
+	template<typename T> auto print(T const &value) -> void
+	{
+		print("{}", value);
+	}
+
 	template<typename... Args>
-	auto println(StringView pattern = { }, Args const &...args) -> void
+	requires(sizeof...(Args) > 0)
+	auto println(StringView pattern, Args const &...args) -> void
 	{
 		auto output { standard_output().lock() };
 		WriterRef writer { output };
@@ -615,6 +622,13 @@ export {
 		if (newline.is_err())
 			panic_error(newline.unwrap_err());
 	}
+
+	template<typename T> auto println(T const &value) -> void
+	{
+		println("{}", value);
+	}
+
+	inline auto println() -> void { print('\n'); }
 #endif
 
 	template<usize Capacity, typename... Args>
