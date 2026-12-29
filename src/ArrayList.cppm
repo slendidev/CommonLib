@@ -23,11 +23,11 @@ export {
 	template<typename T> struct ArrayList {
 		struct Iter : Iterator<Iter> {
 			T *current;
-			T *end;
+			T *limit;
 
 			auto next() -> Option<T &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -35,21 +35,21 @@ export {
 
 			auto next_back() -> Option<T &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				end--;
-				return *end;
+				limit--;
+				return *limit;
 			}
 		};
 
 		struct ConstIter : Iterator<ConstIter> {
 			T const *current;
-			T const *end;
+			T const *limit;
 
 			auto next() -> Option<T const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -57,11 +57,11 @@ export {
 
 			auto next_back() -> Option<T const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				end--;
-				return *end;
+				limit--;
+				return *limit;
 			}
 		};
 
@@ -188,7 +188,7 @@ export {
 		{
 			return Iter {
 				.current = m_data,
-				.end = m_data + m_size,
+				.limit = m_data + m_size,
 			};
 		}
 
@@ -198,7 +198,7 @@ export {
 		{
 			return ConstIter {
 				.current = m_data,
-				.end = m_data + m_size,
+				.limit = m_data + m_size,
 			};
 		}
 

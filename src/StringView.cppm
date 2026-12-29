@@ -1,5 +1,7 @@
 module;
 
+#include <compare>
+
 export module CommonLib:StringView;
 
 import :StringOps;
@@ -22,6 +24,31 @@ export {
 		{
 		}
 
+		constexpr auto operator*() const noexcept -> u32 { return value; }
+
+		constexpr auto operator<=>(Rune const &) const noexcept = default;
+		constexpr auto operator==(Rune const &) const noexcept -> bool
+		    = default;
+
+		template<typename T>
+		requires IsIntegralV<T>
+		constexpr auto operator<=>(T other) const noexcept
+		    -> std::strong_ordering
+		{
+			if constexpr (IsSignedIntegralV<T>) {
+				if (other < 0)
+					return std::strong_ordering::greater;
+			}
+			return value <=> static_cast<u64>(other);
+		}
+
+		template<typename T>
+		requires IsIntegralV<T>
+		constexpr auto operator==(T other) const noexcept -> bool
+		{
+			return (*this <=> other) == 0;
+		}
+
 		template<typename T>
 		requires IsIntegralV<T> constexpr explicit operator T() const noexcept
 		{
@@ -36,11 +63,11 @@ export {
 	    : detail::StringViewOps<BaseStringView<CharTypeT>, CharTypeT> {
 		struct ByteIter : Iterator<ByteIter> {
 			CharTypeT const *current { nullptr };
-			CharTypeT const *end { nullptr };
+			CharTypeT const *limit { nullptr };
 
 			auto next() -> Option<CharTypeT const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -48,35 +75,35 @@ export {
 
 			auto next_back() -> Option<CharTypeT const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				--end;
-				return *end;
+				--limit;
+				return *limit;
 			}
 		};
 
 		struct RuneIter : Iterator<RuneIter> {
 			CharTypeT const *current { nullptr };
-			CharTypeT const *end { nullptr };
+			CharTypeT const *limit { nullptr };
 
 			auto next() -> Option<Rune>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				Rune rune { 0 };
-				current = decode_rune(current, end, rune);
+				current = decode_rune(current, limit, rune);
 				return rune;
 			}
 
 			auto next_back() -> Option<Rune>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				Rune rune { 0 };
-				end = decode_rune_back(current, end, rune);
+				limit = decode_rune_back(current, limit, rune);
 				return rune;
 			}
 		};
@@ -238,7 +265,7 @@ export {
 		{
 			return ByteIter {
 				.current = data(),
-				.end = data() + size(),
+				.limit = data() + size(),
 			};
 		}
 
@@ -248,7 +275,7 @@ export {
 		{
 			return RuneIter {
 				.current = data(),
-				.end = data() + size(),
+				.limit = data() + size(),
 			};
 		}
 

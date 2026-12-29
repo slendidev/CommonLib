@@ -48,11 +48,11 @@ export {
 	template<typename T, usize N> struct Array {
 		struct Iter : Iterator<Iter> {
 			T *current;
-			T *end;
+			T *limit;
 
 			auto next() -> Option<T &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -60,21 +60,21 @@ export {
 
 			auto next_back() -> Option<T &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				end--;
-				return *end;
+				limit--;
+				return *limit;
 			}
 		};
 
 		struct ConstIter : Iterator<ConstIter> {
 			T const *current;
-			T const *end;
+			T const *limit;
 
 			auto next() -> Option<T const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -82,11 +82,11 @@ export {
 
 			auto next_back() -> Option<T const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				end--;
-				return *end;
+				limit--;
+				return *limit;
 			}
 		};
 
@@ -113,14 +113,14 @@ export {
 		{
 			return Iter {
 				.current = m_storage.data(),
-				.end = m_storage.data() + N,
+				.limit = m_storage.data() + N,
 			};
 		}
 		auto iter() const -> ConstIter
 		{
 			return ConstIter {
 				.current = m_storage.data(),
-				.end = m_storage.data() + N,
+				.limit = m_storage.data() + N,
 			};
 		}
 
@@ -145,6 +145,9 @@ export {
 		}
 
 		constexpr auto size() const -> usize { return N; }
+
+		constexpr auto data() -> T * { return m_storage.data(); }
+		constexpr auto data() const -> T const * { return m_storage.data(); }
 
 		constexpr auto operator[](usize index) -> T &
 		{

@@ -32,7 +32,15 @@ export {
 
 		auto operator++() -> IteratorRangeCursor &
 		{
-			item = iter->next();
+			auto next = iter->next();
+			if constexpr (requires { item.emplace(move(*next)); }) {
+				if (next)
+					item.emplace(move(*next));
+				else
+					item.reset();
+			} else {
+				item = move(next);
+			}
 			return *this;
 		}
 

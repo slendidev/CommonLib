@@ -16,11 +16,11 @@ export {
 	template<typename T> struct Span {
 		struct Iter : Iterator<Iter> {
 			T *current { nullptr };
-			T *end { nullptr };
+			T *limit { nullptr };
 
 			auto next() -> Option<T &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -28,21 +28,21 @@ export {
 
 			auto next_back() -> Option<T &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				--end;
-				return *end;
+				--limit;
+				return *limit;
 			}
 		};
 
 		struct ConstIter : Iterator<ConstIter> {
 			T const *current { nullptr };
-			T const *end { nullptr };
+			T const *limit { nullptr };
 
 			auto next() -> Option<T const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
 				return *current++;
@@ -50,11 +50,11 @@ export {
 
 			auto next_back() -> Option<T const &>
 			{
-				if (current == end)
+				if (current == limit)
 					return { };
 
-				--end;
-				return *end;
+				--limit;
+				return *limit;
 			}
 		};
 
@@ -93,13 +93,13 @@ export {
 		/// @return An iterator to the first element in the span.
 		auto iter() -> Iter
 		{
-			return Iter { .current = m_data, .end = m_data + m_size };
+			return Iter { .current = m_data, .limit = m_data + m_size };
 		}
 		/// @brief Returns a constant iterator to the beginning of the span.
 		/// @return A constant iterator to the first element in the span.
 		auto iter() const -> ConstIter
 		{
-			return ConstIter { .current = m_data, .end = m_data + m_size };
+			return ConstIter { .current = m_data, .limit = m_data + m_size };
 		}
 
 		/// @brief Iterate over non-overlapping spans of exactly count elements.
