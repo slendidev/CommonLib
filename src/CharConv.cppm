@@ -67,8 +67,9 @@ constexpr auto to_chars(char *output, usize capacity, T value,
 	return R::Ok(count);
 }
 
+/// Parse an integer prefix and report how many bytes it consumed.
 template<CharConvInteger T>
-constexpr auto from_chars(StringView input, unsigned base = 10)
+constexpr auto from_chars_partial(StringView input, unsigned base = 10)
     -> Result<ParsedNumber<T>, CharConvError>
 {
 	using R = Result<ParsedNumber<T>, CharConvError>;
@@ -111,6 +112,15 @@ constexpr auto from_chars(StringView input, unsigned base = 10)
 	if (pos == start)
 		return R::Err(CharConvError::InvalidInput);
 	return R::Ok({ static_cast<T>(negative ? U(0) - value : value), pos });
+}
+
+/// Parse an integer prefix and return its value.
+template<CharConvInteger T>
+constexpr auto from_chars(StringView input, unsigned base = 10)
+    -> Result<T, CharConvError>
+{
+	return from_chars_partial<T>(input, base)
+	    .map([](ParsedNumber<T> const &parsed) { return parsed.value; });
 }
 
 }

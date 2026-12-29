@@ -11,18 +11,28 @@ TEST(CharConv, IntegerConversion)
 	ASSERT_TRUE(encoded.is_ok());
 	EXPECT_EQ(StringView(buffer, encoded.unwrap()), StringView("-FF"));
 
-	auto decoded { CL::from_chars<int>(StringView("-FF!"), 16) };
+	auto decoded { CL::from_chars_partial<int>(StringView("-FF!"), 16) };
 	ASSERT_TRUE(decoded.is_ok());
 	EXPECT_EQ(decoded.unwrap().value, -255);
 	EXPECT_EQ(decoded.unwrap().consumed, 3u);
 
 	EXPECT_TRUE(CL::from_chars<u8>(StringView("256")).is_err());
 	EXPECT_TRUE(CL::from_chars<i8>(StringView("-129")).is_err());
-	EXPECT_EQ(CL::from_chars<i8>(StringView("-128")).unwrap().value, -128);
+	EXPECT_EQ(CL::from_chars<i8>(StringView("-128")).unwrap(), -128);
 	EXPECT_TRUE(CL::from_chars<unsigned>(StringView("-1")).is_err());
 
 	EXPECT_TRUE(CL::to_chars(buffer, 1, 42).is_err());
 	EXPECT_TRUE(CL::to_chars(buffer, sizeof(buffer), 42, 1).is_err());
+}
+
+TEST(CharConv, IntegerValueSupportsScalarFallback)
+{
+	static_assert(
+	    IsSameV<decltype(CL::from_chars<u8>("FF", 16).unwrap_or(0)), u8>);
+	EXPECT_EQ(CL::from_chars<u8>("FF", 16).unwrap_or(0), 255);
+	EXPECT_EQ(CL::from_chars<u8>("100", 16).unwrap_or(0), 0);
+	EXPECT_EQ(CL::from_chars<u8>("zz", 16).unwrap_or(0), 0);
+	EXPECT_EQ(CL::from_chars<u8>("A!", 16).unwrap_or(0), 10);
 }
 
 TEST(CharConv, FloatingConversion)
