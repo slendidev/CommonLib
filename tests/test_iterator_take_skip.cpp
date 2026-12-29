@@ -102,8 +102,10 @@ TEST(IteratorNextChunk, PreservesMutableReferencesAndMovesOwnedItems)
 	auto refs = borrow_iter(values, values + 3);
 	auto full = refs.next_chunk<2>();
 	ASSERT_TRUE(full.is_ok());
-	full.unwrap()[0] = 15;
+	auto [first_ref, second_ref] = full.unwrap();
+	first_ref = 15;
 	EXPECT_EQ(values[0], 15);
+	EXPECT_EQ(&second_ref, &values[1]);
 
 	auto short_chunk = refs.next_chunk<2>();
 	ASSERT_TRUE(short_chunk.is_err());
@@ -122,12 +124,126 @@ TEST(IteratorNextChunk, PreservesMutableReferencesAndMovesOwnedItems)
 	auto items = range(1, 4).map([](int value) { return Item(value); });
 	auto owned = items.next_chunk<2>();
 	ASSERT_TRUE(owned.is_ok());
-	EXPECT_EQ(owned.unwrap()[0].value, 1);
-	EXPECT_EQ(owned.unwrap()[1].value, 2);
+	auto [first_item, second_item] = CL::move(owned).unwrap();
+	EXPECT_EQ(first_item.value, 1);
+	EXPECT_EQ(second_item.value, 2);
 
 	auto tail = items.next_chunk<2>();
 	ASSERT_TRUE(tail.is_err());
 	EXPECT_EQ(tail.unwrap_err().next().unwrap().value, 3);
+}
+
+TEST(IteratorNextChunk, ConstArraySupportsStructuredBindings)
+{
+	auto const chunk = StringView("first,second").split(',').next_chunk<2>();
+	ASSERT_TRUE(chunk.is_ok());
+	auto const [first, second] = chunk.unwrap();
+	EXPECT_EQ(first, "first");
+	EXPECT_EQ(second, "second");
+
+	auto const &[first_ref, second_ref] = chunk.unwrap();
+	EXPECT_EQ(&first_ref, &chunk.unwrap()[0]);
+	EXPECT_EQ(&second_ref, &chunk.unwrap()[1]);
+}
+
+TEST(IteratorArrayChunks, YieldsFullChunksLazilyAndKeepsTheTail)
+{
+	int visited { 0 };
+	auto chunks = range(5)
+	                  .map([&](int value) {
+		                  ++visited;
+		                  return value;
+	                  })
+	                  .array_chunks<2>();
+	EXPECT_EQ(visited, 0);
+
+	auto first = chunks.next();
+	ASSERT_TRUE(first.is_some());
+	EXPECT_EQ((*first)[0], 0);
+	EXPECT_EQ((*first)[1], 1);
+	EXPECT_EQ(visited, 2);
+
+	auto second = chunks.next();
+	ASSERT_TRUE(second.is_some());
+	EXPECT_EQ((*second)[0], 2);
+	EXPECT_EQ((*second)[1], 3);
+	EXPECT_EQ(visited, 4);
+
+	EXPECT_FALSE(chunks.next().is_some());
+	EXPECT_EQ(visited, 5);
+	EXPECT_FALSE(chunks.next().is_some());
+
+	auto remainder = CL::move(chunks).into_remainder();
+	ASSERT_TRUE(remainder.is_some());
+	EXPECT_EQ(remainder->next().unwrap(), 4);
+	EXPECT_FALSE(remainder->next().is_some());
+}
+
+TEST(IteratorArrayChunks, PreservesBorrowedReferencesInRangeLoops)
+{
+	int values[] { 1, 2, 3 };
+	auto chunks = borrow_iter(values, values + 3).array_chunks<2>();
+	for (auto [first, second] : chunks) {
+		first += 10;
+		second += 20;
+	}
+	EXPECT_EQ(values[0], 11);
+	EXPECT_EQ(values[1], 22);
+	EXPECT_EQ(values[2], 3);
+
+	auto remainder = CL::move(chunks).into_remainder();
+	ASSERT_TRUE(remainder.is_some());
+	EXPECT_EQ(&remainder->next().unwrap(), &values[2]);
+}
+
+TEST(IteratorArrayChunks, RemainderIsAvailableOnlyAfterExhaustion)
+{
+	EXPECT_FALSE(range(2).array_chunks<2>().into_remainder().is_some());
+
+	auto chunks = range(2).array_chunks<2>();
+	EXPECT_TRUE(chunks.next().is_some());
+	EXPECT_FALSE(chunks.next().is_some());
+	auto remainder = CL::move(chunks).into_remainder();
+	ASSERT_TRUE(remainder.is_some());
+	EXPECT_FALSE(remainder->next().is_some());
+}
+
+TEST(SpanChunksExact, BorrowsFullChunksAndKeepsTheRemainder)
+{
+	int values[] { 0, 1, 2, 3, 4, 5, 6 };
+	auto chunks = Span(values, 7).chunks_exact(2);
+	ASSERT_EQ(chunks.remainder().size(), 1u);
+	auto tail = chunks.remainder().iter();
+	EXPECT_EQ(&tail.next().unwrap(), &values[6]);
+
+	auto first = chunks.next().unwrap();
+	EXPECT_EQ(first.size(), 2u);
+	first[1] = 10;
+	EXPECT_EQ(values[1], 10);
+	EXPECT_EQ(chunks.next_back().unwrap()[0], 4);
+	EXPECT_EQ(chunks.next().unwrap()[0], 2);
+	EXPECT_FALSE(chunks.next().is_some());
+	EXPECT_FALSE(chunks.next_back().is_some());
+	EXPECT_EQ(chunks.remainder()[0], 6);
+}
+
+TEST(SpanChunksExact, HandlesExactFitsAndSpansShorterThanAChunk)
+{
+	int values[] { 0, 1 };
+	Span const span(values, 2);
+	auto exact = span.chunks_exact(2);
+	static_assert(IsSameV<decltype(exact.next()), Option<Span<int const>>>);
+	EXPECT_TRUE(exact.remainder().empty());
+	EXPECT_TRUE(exact.next().is_some());
+	EXPECT_FALSE(exact.next().is_some());
+
+	auto short_span = span.chunks_exact(3);
+	EXPECT_FALSE(short_span.next().is_some());
+	EXPECT_EQ(short_span.remainder().size(), 2u);
+
+	auto empty = Span<int>().chunks_exact(1);
+	EXPECT_FALSE(empty.next().is_some());
+	EXPECT_TRUE(empty.remainder().empty());
 }
 
 TEST(IteratorPartition, SeparatesElementsInTheirOriginalOrder)

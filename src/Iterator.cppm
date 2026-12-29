@@ -49,6 +49,7 @@ export {
 	template<class Iter> struct EnumerateIter;
 	template<class Iter> struct TakeIter;
 	template<class Iter> struct SkipIter;
+	template<class Iter, usize N> struct ArrayChunksIter;
 	template<DoubleEndedIterator Iter> struct ReverseIter;
 	template<class Iter> struct BorrowIter;
 
@@ -156,6 +157,16 @@ export {
 				items.push(item);
 			}
 			return Chunk::Ok(items.into_array(MakeIndexSequence<N> { }));
+		}
+
+		template<usize N> auto array_chunks() & = delete;
+		/// @brief Lazily yield successive arrays of N items in iteration order.
+		/// N must be positive. Use into_remainder() after exhaustion
+		/// to read any trailing items.
+		template<usize N>
+		requires(N > 0) constexpr auto array_chunks() &&
+		{
+			return ArrayChunksIter<Self, N>(move(self()));
 		}
 
 		template<class F> void for_each(F f) & = delete;
@@ -522,6 +533,41 @@ export {
 			}
 			return iter.next();
 		}
+	};
+
+	template<class Iter, usize N>
+	struct ArrayChunksIter : Iterator<ArrayChunksIter<Iter, N>> {
+		using Remainder
+		    = detail::ChunkRemainder<decltype(declval<Iter &>().next()), N>;
+
+		constexpr explicit ArrayChunksIter(Iter iter)
+		    : m_iter { move(iter) }
+		{
+		}
+
+		constexpr auto next()
+		{
+			using Chunk = decltype(m_iter.template next_chunk<N>().ok());
+			if (m_remainder)
+				return Chunk { };
+
+			auto chunk = m_iter.template next_chunk<N>();
+			if (chunk.is_err())
+				m_remainder.emplace(move(chunk).unwrap_err());
+			return move(chunk).ok();
+		}
+
+		/// @brief Consume the adapter and return its trailing items.
+		/// Returns none until next() has reported exhaustion.
+		constexpr auto into_remainder() && -> Option<Remainder>
+		{
+			return move(m_remainder);
+		}
+
+	private:
+		static_assert(N > 0);
+		Iter m_iter;
+		Option<Remainder> m_remainder;
 	};
 
 	template<class Iter> struct EnumerateIter : Iterator<EnumerateIter<Iter>> {

@@ -1,3 +1,7 @@
+module;
+
+#include <tuple>
+
 export module CommonLib:Array;
 
 import :InitializerList;
@@ -213,5 +217,48 @@ export {
 		Array<T *, N> m_items;
 	};
 
+	template<usize I, typename T, usize N>
+	constexpr auto get(Array<T, N> &array) -> T &
+	{
+		static_assert(I < N);
+		return array[I];
 	}
+
+	template<usize I, typename T, usize N>
+	constexpr auto get(Array<T, N> const &array) -> T const &
+	{
+		static_assert(I < N);
+		return array[I];
+	}
+
+	template<usize I, typename T, usize N>
+	constexpr auto get(Array<T, N> &&array) -> T &&
+	{
+		return static_cast<T &&>(get<I>(array));
+	}
+
+	template<usize I, typename T, usize N>
+	constexpr auto get(Array<T, N> const &&array) -> T const &&
+	{
+		return static_cast<T const &&>(get<I>(array));
+	}
+
+	}
+}
+
+export namespace std {
+
+// Make the primary traits visible to consumers that only import CommonLib.
+using std::tuple_element;
+using std::tuple_size;
+
+template<typename T, size_t N>
+struct tuple_size<CL::Array<T, N>> : integral_constant<size_t, N> { };
+
+template<size_t I, typename T, size_t N>
+struct tuple_element<I, CL::Array<T, N>> {
+	static_assert(I < N);
+	using type = T;
+};
+
 }

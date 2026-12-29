@@ -2,10 +2,13 @@ export module CommonLib:Span;
 
 import :Iterator;
 import :Option;
+import :Platform;
 import :Types;
 
 export {
 	namespace CL {
+
+	template<typename T> struct SpanChunksExact;
 
 	/// @brief A non-owning view over a contiguous sequence of elements, similar
 	/// to std::span in C++20.
@@ -99,6 +102,20 @@ export {
 			return ConstIter { .current = m_data, .end = m_data + m_size };
 		}
 
+		/// @brief Iterate over non-overlapping spans of exactly count elements.
+		/// count must be positive. The trailing span is available via
+		/// remainder().
+		constexpr auto chunks_exact(usize count)
+		{
+			return SpanChunksExact<T>(*this, count);
+		}
+
+		constexpr auto chunks_exact(usize count) const
+		{
+			return SpanChunksExact<T const>(
+			    Span<T const>(m_data, m_size), count);
+		}
+
 		constexpr auto operator[](usize index) -> T & { return m_data[index]; }
 		constexpr auto operator[](usize index) const -> T const &
 		{
@@ -108,6 +125,48 @@ export {
 	private:
 		T *m_data { nullptr };
 		usize m_size { };
+	};
+
+	template<typename T> struct SpanChunksExact : Iterator<SpanChunksExact<T>> {
+		constexpr SpanChunksExact(Span<T> span, usize count)
+		    : m_data { span.data() }
+		    , m_count { count }
+		{
+			if (count == 0)
+				panic("chunks_exact requires a positive chunk size");
+
+			auto tail_size = span.size() % count;
+			m_back = span.size() - tail_size;
+			m_remainder = Span<T>(m_data + m_back, tail_size);
+		}
+
+		constexpr auto next() -> Option<Span<T>>
+		{
+			if (m_front == m_back)
+				return { };
+
+			auto offset = m_front;
+			m_front += m_count;
+			return Span<T>(m_data + offset, m_count);
+		}
+
+		constexpr auto next_back() -> Option<Span<T>>
+		{
+			if (m_front == m_back)
+				return { };
+
+			m_back -= m_count;
+			return Span<T>(m_data + m_back, m_count);
+		}
+
+		constexpr auto remainder() const -> Span<T> { return m_remainder; }
+
+	private:
+		T *m_data;
+		usize m_count;
+		usize m_front { };
+		usize m_back { };
+		Span<T> m_remainder;
 	};
 
 	}

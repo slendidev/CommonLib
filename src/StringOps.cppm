@@ -165,6 +165,15 @@ export {
 		/// @return True if the string is empty, false otherwise.
 		constexpr auto is_empty() const -> bool { return self().size() == 0; }
 
+		/// @brief Borrow the string contents as a read-only span of bytes.
+		constexpr auto as_bytes() const & -> Span<CharTypeT const>
+		{
+			return Span<CharTypeT const>(self().data(), self().size());
+		}
+
+		auto as_bytes() const &&
+		requires(!IsSameV<Derived, BaseStringView<CharTypeT>>) = delete;
+
 		/// @brief Get a string view of the string.
 		/// @return A string view of the string.
 		constexpr auto view() const -> BaseStringView<CharTypeT>

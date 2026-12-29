@@ -4,6 +4,40 @@ import CommonLib;
 
 using namespace CL;
 
+TEST(StringView, CastsCharacterSpansWithoutCopying)
+{
+	char bytes[] { 'a', '\0', 'b' };
+	Span const span(bytes, 3);
+	auto view = static_cast<StringView>(span);
+	EXPECT_EQ(view.data(), bytes);
+	EXPECT_EQ(view.size(), 3u);
+	EXPECT_EQ(view.data()[2], 'b');
+
+	Span<char const> const_span(bytes + 2, 1);
+	EXPECT_EQ(static_cast<StringView>(const_span), "b");
+	EXPECT_EQ(static_cast<StringView>(Span<char>()).size(), 0u);
+}
+
+TEST(StringBytes, BorrowsContentsFromStringsAndViews)
+{
+	String text("hello");
+	auto bytes = text.as_bytes();
+	static_assert(IsSameV<decltype(bytes), Span<char const>>);
+	EXPECT_EQ(bytes.data(), text.data());
+	EXPECT_EQ(bytes.size(), 5u);
+
+	auto chunks = bytes.chunks_exact(2);
+	EXPECT_EQ(static_cast<StringView>(chunks.next().unwrap()), "he");
+	EXPECT_EQ(static_cast<StringView>(chunks.remainder()), "o");
+
+	FixedString<8> fixed("abc");
+	EXPECT_EQ(fixed.as_bytes().data(), fixed.data());
+	EXPECT_EQ(fixed.as_bytes().size(), 3u);
+
+	constexpr auto view_bytes = StringView("a\0b", 3).as_bytes();
+	static_assert(view_bytes.size() == 3 && view_bytes[1] == '\0');
+}
+
 template<typename T>
 concept Splittable = requires(T &&text) {
 	static_cast<T &&>(text).split(',');

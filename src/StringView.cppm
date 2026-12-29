@@ -209,6 +209,15 @@ export {
 			validate_utf8(m_data, m_size);
 		}
 
+		/// @brief View the span's full extent as a string and validate its
+		/// UTF-8.
+		template<typename T>
+		requires(IsSameV<T, CharTypeT> || IsSameV<T, CharTypeT const>)
+		constexpr explicit BaseStringView(Span<T> span)
+		    : BaseStringView(span.data(), span.size())
+		{
+		}
+
 		/// @brief Get a pointer to the characters in the string view.
 		/// @return A pointer to the characters in the string view.
 		constexpr auto data() -> CharTypeT const * { return m_data; }
