@@ -246,6 +246,34 @@ TEST(SpanChunksExact, HandlesExactFitsAndSpansShorterThanAChunk)
 	EXPECT_TRUE(empty.remainder().empty());
 }
 
+TEST(IteratorCollectArray, CollectsInOrderAndReturnsPartialItemsOnShortInput)
+{
+	auto full = range(4).collect<Array, 3>();
+	ASSERT_TRUE(full.is_ok());
+	auto [first, second, third] = full.unwrap();
+	EXPECT_EQ(first, 0);
+	EXPECT_EQ(second, 1);
+	EXPECT_EQ(third, 2);
+
+	auto partial = range(1, 3).collect<Array, 3>();
+	ASSERT_TRUE(partial.is_err());
+	auto &items = partial.unwrap_err();
+	EXPECT_EQ(items.next().unwrap(), 1);
+	EXPECT_EQ(items.next().unwrap(), 2);
+	EXPECT_FALSE(items.next().is_some());
+
+	EXPECT_TRUE((range(3).collect<Array, 0>().is_ok()));
+}
+
+TEST(IteratorCollectArray, PreservesBorrowedReferences)
+{
+	int values[] { 1, 2 };
+	auto result = borrow_iter(values, values + 2).collect<Array, 2>();
+	ASSERT_TRUE(result.is_ok());
+	result.unwrap()[1] = 4;
+	EXPECT_EQ(values[1], 4);
+}
+
 TEST(IteratorPartition, SeparatesElementsInTheirOriginalOrder)
 {
 	auto parts { range(1, 8).partition<ArrayList>(

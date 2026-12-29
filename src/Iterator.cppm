@@ -208,6 +208,18 @@ export {
 			return result;
 		}
 
+		/// @brief Collect the first N items into an Array with an inferred
+		/// element type. On early exhaustion, Err contains the partial items.
+		/// @code
+		/// auto values = range(3).collect<Array, 3>().unwrap();
+		/// @endcode
+		template<template<class, usize> class Container, usize N>
+		requires IsSameV<Container<int, N>, Array<int, N>>
+		constexpr auto collect() &&
+		{
+			return self().template next_chunk<N>();
+		}
+
 		template<template<class...> class Container, class P>
 		auto partition(P pred) & = delete;
 		/// @brief Collect elements into matching and non-matching containers.
