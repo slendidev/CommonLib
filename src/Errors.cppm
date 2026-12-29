@@ -25,6 +25,12 @@ export {
 	struct InvalidWriteCount { };
 	struct WriteBufferFull { };
 	struct ReadFailed { };
+	struct FilesystemFailed {
+		char const *operation;
+		int code;
+		// True for a system-category code, false for a generic errno code.
+		bool system_code;
+	};
 	}
 
 	using Errors = Error<ErrorsV::HashMapDuplicateKeyError,
@@ -33,7 +39,7 @@ export {
 	    ErrorsV::MissingFormatArgument, ErrorsV::UnsupportedFormat,
 	    ErrorsV::WriteFailed, ErrorsV::WriteNoProgress,
 	    ErrorsV::InvalidWriteCount, ErrorsV::WriteBufferFull,
-	    ErrorsV::ReadFailed>;
+	    ErrorsV::ReadFailed, ErrorsV::FilesystemFailed>;
 
 	namespace detail {
 
@@ -136,6 +142,12 @@ export {
 	    ErrorsV::ReadFailed const &, auto &formatter, StringView spec)
 	{
 		return format_display(StringView { "Read failed" }, formatter, spec);
+	}
+
+	auto format_display(ErrorsV::FilesystemFailed const &error, auto &formatter,
+	    StringView spec)
+	{
+		return format_display(StringView { error.operation }, formatter, spec);
 	}
 
 	auto format_display(Errors const &error, auto &formatter, StringView spec)

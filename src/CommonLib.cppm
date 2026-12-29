@@ -17,6 +17,9 @@ export import :FixedString;
 export import :FixedStringWriter;
 export import :Format;
 export import :Function;
+#if COMMONLIB_ENABLE_HOSTED
+export import :Fs;
+#endif
 export import :HashMap;
 export import :InitializerList;
 export import :Iterator;

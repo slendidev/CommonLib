@@ -7,6 +7,12 @@
 #	include <cerrno>
 #	include <climits>
 #	include <cstddef>
+#	include <dirent.h>
+#	include <fcntl.h>
+#	include <stdio.h>
+#	include <sys/stat.h>
+
+#	include "fs.h"
 #	include <pthread.h>
 #	include <signal.h>
 #	if defined(__linux__)
@@ -221,5 +227,175 @@ extern "C" auto commonlib_platform_thread_detach(void *handle) noexcept -> bool
 		return false;
 	std::free(thread);
 	return true;
+}
+#endif
+
+#if COMMONLIB_ENABLE_HOSTED
+extern "C" auto commonlib_fs_open(
+    char const *path, FsOpenOptions options, int *out) -> FsStatus
+{
+	int flags = options.read ? (options.write ? O_RDWR : O_RDONLY) : O_WRONLY;
+	flags |= O_CLOEXEC;
+	if (options.append)
+		flags |= O_APPEND;
+	if (options.exclusive)
+		flags |= O_CREAT | O_EXCL;
+	else {
+		if (options.create)
+			flags |= O_CREAT;
+		if (options.truncate)
+			flags |= O_TRUNC;
+	}
+	int fd;
+	do {
+		fd = ::open(path, flags, 0666);
+	} while (fd < 0 && errno == EINTR);
+	if (fd < 0)
+		return { errno, false };
+	*out = fd;
+	return { };
+}
+
+extern "C" auto commonlib_fs_close(int fd) -> FsStatus
+{
+	if (::close(fd) < 0)
+		return { errno, false };
+	return { };
+}
+
+extern "C" auto commonlib_fs_read(int fd, char *bytes, FsSize size, FsSize *out)
+    -> FsStatus
+{
+	ssize_t count;
+	do {
+		count = ::read(fd, bytes, size > INT_MAX ? INT_MAX : size);
+	} while (count < 0 && errno == EINTR);
+	if (count < 0)
+		return { errno, false };
+	*out = static_cast<FsSize>(count);
+	return { };
+}
+
+extern "C" auto commonlib_fs_write(
+    int fd, char const *bytes, FsSize size, FsSize *out) -> FsStatus
+{
+	ssize_t count;
+	do {
+		count = ::write(fd, bytes, size > INT_MAX ? INT_MAX : size);
+	} while (count < 0 && errno == EINTR);
+	if (count < 0)
+		return { errno, false };
+	*out = static_cast<FsSize>(count);
+	return { };
+}
+
+extern "C" auto commonlib_fs_flush(int fd) -> FsStatus
+{
+	int status;
+	do {
+		status = ::fsync(fd);
+	} while (status < 0 && errno == EINTR);
+	if (status < 0)
+		return { errno, false };
+	return { };
+}
+
+extern "C" auto commonlib_fs_seek(
+    int fd, long long offset, FsSeek from, unsigned long long *out) -> FsStatus
+{
+	int const origins[] = { SEEK_SET, SEEK_CUR, SEEK_END };
+	auto native_offset = static_cast<off_t>(offset);
+	if (static_cast<long long>(native_offset) != offset)
+		return { EOVERFLOW, false };
+	auto position = ::lseek(fd, native_offset, origins[static_cast<int>(from)]);
+	if (position < 0)
+		return { errno, false };
+	*out = static_cast<unsigned long long>(position);
+	return { };
+}
+
+extern "C" auto commonlib_fs_make_dir(char *path, bool parents) -> FsStatus
+{
+	if (!parents) {
+		if (::mkdir(path, 0777) < 0)
+			return { errno, false };
+		return { };
+	}
+	auto separator = [](char ch) { return ch == '/'; };
+	auto *first = path;
+	while (separator(*first))
+		++first;
+	return fs_make_dirs(
+	    path, first,
+	    [](char const *prefix) -> FsStatus {
+		    if (::mkdir(prefix, 0777) == 0)
+			    return { };
+		    int error = errno;
+		    if (error == EEXIST) {
+			    struct stat info;
+			    if (::stat(prefix, &info) == 0 && S_ISDIR(info.st_mode))
+				    return { };
+		    }
+		    return { error, false };
+	    },
+	    separator, ENOENT);
+}
+
+extern "C" auto commonlib_fs_rename(char const *from, char const *to)
+    -> FsStatus
+{
+	if (::rename(from, to) < 0)
+		return { errno, false };
+	return { };
+}
+
+extern "C" auto commonlib_fs_remove(char const *path, bool *removed) -> FsStatus
+{
+	*removed = ::remove(path) == 0;
+	if (!*removed && errno != ENOENT && errno != ENOTDIR)
+		return { errno, false };
+	return { };
+}
+
+extern "C" auto commonlib_fs_exists(char const *path, bool *present) -> FsStatus
+{
+	struct stat info;
+	*present = ::stat(path, &info) == 0;
+	if (!*present && errno != ENOENT && errno != ENOTDIR)
+		return { errno, false };
+	return { };
+}
+
+extern "C" auto commonlib_fs_dir_open(char const *path, void **out) -> FsStatus
+{
+	auto *entries = ::opendir(path);
+	if (!entries)
+		return { errno, false };
+	*out = entries;
+	return { };
+}
+
+extern "C" auto commonlib_fs_dir_next(void *handle, char const **name)
+    -> FsStatus
+{
+	auto *entries = static_cast<DIR *>(handle);
+	for (;;) {
+		errno = 0;
+		auto *entry = ::readdir(entries);
+		if (!entry) {
+			*name = nullptr;
+			return { errno, false };
+		}
+		if (strcmp(entry->d_name, ".") != 0
+		    && strcmp(entry->d_name, "..") != 0) {
+			*name = entry->d_name;
+			return { };
+		}
+	}
+}
+
+extern "C" auto commonlib_fs_dir_close(void *handle) -> void
+{
+	::closedir(static_cast<DIR *>(handle));
 }
 #endif
