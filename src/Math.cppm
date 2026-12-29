@@ -108,7 +108,29 @@ requires IsIntegralV<T> constexpr auto ceil(T x) noexcept -> T
 template<typename F>
 requires IsFloatingPointV<F> constexpr F ceil(F x) noexcept
 {
-	return std::ceil(x);
+	if consteval {
+		constexpr F radix = F(std::numeric_limits<F>::radix);
+		constexpr F whole_limit = F(1) / std::numeric_limits<F>::epsilon();
+		bool const negative = x < F(0);
+		F remainder = negative ? -x : x;
+		if (x == F(0) || !(remainder < whole_limit))
+			return x;
+
+		// Subtract each whole-number digit without converting to an integer.
+		F whole = F(0);
+		for (F place = whole_limit / radix; place >= F(1); place /= radix) {
+			while (remainder >= place) {
+				remainder -= place;
+				whole += place;
+			}
+		}
+
+		if (negative)
+			return -whole;
+		return whole + (remainder != F(0) ? F(1) : F(0));
+	} else {
+		return std::ceil(x);
+	}
 }
 
 template<typename T>

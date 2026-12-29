@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <initializer_list>
+#include <limits>
 #include <thread>
 #include <type_traits>
 #include <utility>
@@ -40,6 +41,14 @@ static_assert(Memory::ranges_overlap<usize>(0, 8, 4, 8));
 static_assert(Memory::range_contains<usize>(0, 16, 4, 4));
 static_assert(Math::ceil(3) == 3);
 static_assert(Math::ceil(3.2) == 4.0);
+static_assert(Math::ceil(-3.2f) == -3.0f);
+static_assert(Math::ceil(3.0) == 3.0);
+static_assert(Math::ceil(-0.25) == 0.0);
+static_assert(Math::ceil(0x1.fffffffffffffp+51) == 0x1p+52);
+static_assert(Math::ceil(std::numeric_limits<long double>::max())
+    == std::numeric_limits<long double>::max());
+static_assert(Math::ceil(-std::numeric_limits<double>::infinity())
+    == -std::numeric_limits<double>::infinity());
 static_assert(Math::div_ceil(7, 3) == 3);
 static_assert(SameAs<
     decltype(Flags<TestFlags> { TestFlags::Read, TestFlags::Exec }.raw()),

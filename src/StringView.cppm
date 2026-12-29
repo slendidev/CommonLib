@@ -297,8 +297,13 @@ export {
 	inline constexpr auto text_prefix(StringView text, auto const &options)
 	    -> StringView
 	{
-		if (options.has_precision && text.size() > options.precision)
-			return StringView(text.data(), options.precision);
+		if (options.has_precision && text.size() > options.precision) {
+			usize end = options.precision;
+			while (end > 0
+			    && StringView::continuation(StringView::byte(text.data()[end])))
+				--end;
+			return StringView(text.data(), end);
+		}
 
 		return text;
 	}
@@ -339,11 +344,23 @@ export {
 			if (result.is_err())
 				return result;
 
+			usize start { };
 			for (usize i { }; i < text.size(); ++i) {
-				auto const *ch { text.data() + i };
-				auto const *escape { debug_escape(*ch, quote) };
-				result = formatter.emit(
-				    escape ? StringView(escape, 2) : StringView(ch, 1));
+				auto const *escape = debug_escape(text.data()[i], quote);
+				if (!escape)
+					continue;
+				if (i > start) {
+					result = formatter.emit(text.substring(start, i - start));
+					if (result.is_err())
+						return result;
+				}
+				result = formatter.emit(StringView(escape, 2));
+				if (result.is_err())
+					return result;
+				start = i + 1;
+			}
+			if (start < text.size()) {
+				result = formatter.emit(text.substring(start));
 				if (result.is_err())
 					return result;
 			}
