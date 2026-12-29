@@ -2,6 +2,7 @@ export module CommonLib:Iterator;
 
 import :Option;
 import :Pair;
+import :TypeList;
 import :Types;
 import :TypeTraits;
 import :UtilityBase;
@@ -51,11 +52,17 @@ export {
 	template<DoubleEndedIterator Iter> struct ReverseIter;
 	template<class Iter> struct BorrowIter;
 
+	template<typename T, usize N> struct Array;
+
+	namespace detail {
+	template<class Next, usize N> struct ChunkRemainder;
+	}
+
 	/// @brief A base class for iterators that provides common iterator methods
 	/// such as map, filter, collect, etc.
 	/// @tparam Self The type of the derived iterator class.
 	template<class Self> struct Iterator {
-		Self &self() { return static_cast<Self &>(*this); }
+		constexpr Self &self() { return static_cast<Self &>(*this); }
 
 		auto begin() { return IteratorRangeCursor<Self> { self() }; }
 		auto end() const { return IteratorRangeSentinel { }; }
@@ -132,6 +139,25 @@ export {
 		/// auto first { range(5).take_one() };
 		/// @endcode
 		auto take_one() && { return self().next(); }
+
+		/// @brief Read the next N items into a fixed-size array.
+		/// If the iterator ends early, Err contains an iterator over the
+		/// items already read. Reference items retain their referents.
+		template<usize N> constexpr auto next_chunk()
+		{
+			using Remainder
+			    = detail::ChunkRemainder<decltype(self().next()), N>;
+			using Chunk = Result<typename Remainder::Array, Remainder>;
+			Remainder items;
+			for (usize i = 0; i < N; ++i) {
+				auto item = self().next();
+				if (!item)
+					return Chunk::Err(move(items));
+				items.push(item);
+			}
+			return Chunk::Ok(items.into_array(MakeIndexSequence<N> { }));
+		}
+
 		template<class F> void for_each(F f) & = delete;
 		/// @brief Apply a function to each element of the iterator.
 		/// @tparam F The type of the function to apply to each element of the
@@ -328,6 +354,63 @@ export {
 			    [&](auto const &x) { return x == value; });
 		}
 	};
+
+	namespace detail {
+
+	template<class T, usize N>
+	struct ChunkRemainder<Option<T>, N>
+	    : Iterator<ChunkRemainder<Option<T>, N>> {
+		using Array = CL::Array<T, N>;
+
+		constexpr auto size() const -> usize { return m_back - m_front; }
+
+		constexpr auto next() -> Option<T>
+		{
+			if (m_front == m_back)
+				return { };
+			return take(m_front++);
+		}
+
+		constexpr auto next_back() -> Option<T>
+		{
+			if (m_front == m_back)
+				return { };
+			return take(--m_back);
+		}
+
+	private:
+		template<class> friend struct CL::Iterator;
+
+		constexpr auto push(Option<T> &item) -> void
+		{
+			auto &slot = m_items[m_back];
+			if constexpr (IsReferenceV<T>)
+				slot = item;
+			else
+				slot.emplace(move(item.get_unsafe()));
+			++m_back;
+		}
+
+		template<usize... I>
+		constexpr auto into_array(IndexSequence<I...>) -> Array
+		{
+			return Array::from_elements(
+			    static_cast<T &&>(m_items[I].get_unsafe())...);
+		}
+
+		constexpr auto take(usize index) -> Option<T>
+		{
+			auto result = move(m_items[index]);
+			m_items[index].reset();
+			return result;
+		}
+
+		CL::Array<Option<T>, N> m_items { };
+		usize m_front { };
+		usize m_back { };
+	};
+
+	} // namespace detail
 
 	template<class Iter, class F> struct MapIter : Iterator<MapIter<Iter, F>> {
 		Iter iter;

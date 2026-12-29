@@ -8,6 +8,36 @@ import :Types;
 export {
 	namespace CL {
 
+	namespace detail {
+
+	struct ArrayElements { };
+
+	template<typename T, usize N> struct ArrayStorage {
+		constexpr ArrayStorage() = default;
+
+		template<typename... Values>
+		constexpr ArrayStorage(ArrayElements, Values &&...values)
+		    : elements { static_cast<Values &&>(values)... }
+		{
+		}
+
+		constexpr auto data() -> T * { return elements; }
+		constexpr auto data() const -> T const * { return elements; }
+
+	private:
+		T elements[N];
+	};
+
+	template<typename T> struct ArrayStorage<T, 0> {
+		constexpr ArrayStorage() = default;
+		constexpr explicit ArrayStorage(ArrayElements) { }
+
+		constexpr auto data() -> T * { return nullptr; }
+		constexpr auto data() const -> T const * { return nullptr; }
+	};
+
+	}
+
 	/// @brief A fixed-size array of elements of type T.
 	/// @tparam T The type of the elements in the array.
 	/// @tparam N The size of the array.
@@ -58,22 +88,11 @@ export {
 
 		constexpr Array() = default;
 
-		constexpr Array(T const (&data)[N])
+		template<usize M>
+		requires(M == N) constexpr Array(T const (&data)[M])
 		{
 			for (usize i = 0; i < N; i++)
-				m_data[i] = data[i];
-		}
-
-		constexpr Array(Array const &other)
-		{
-			for (usize i = 0; i < N; i++)
-				m_data[i] = other.m_data[i];
-		}
-
-		constexpr Array(Array &&other)
-		{
-			for (usize i = 0; i < N; i++)
-				m_data[i] = static_cast<T &&>(other.m_data[i]);
+				m_storage.data()[i] = data[i];
 		}
 
 		constexpr Array(InitializerList<T> init)
@@ -82,40 +101,22 @@ export {
 			for (auto const &value : init) {
 				if (i >= N)
 					break;
-				m_data[i++] = value;
+				m_storage.data()[i++] = value;
 			}
-		}
-
-		constexpr auto operator=(Array const &other) -> Array &
-		{
-			if (this == &other)
-				return *this;
-			for (usize i = 0; i < N; i++)
-				m_data[i] = other.m_data[i];
-			return *this;
-		}
-
-		constexpr auto operator=(Array &&other) -> Array &
-		{
-			if (this == &other)
-				return *this;
-			for (usize i = 0; i < N; i++)
-				m_data[i] = static_cast<T &&>(other.m_data[i]);
-			return *this;
 		}
 
 		auto iter() -> Iter
 		{
 			return Iter {
-				.current = m_data,
-				.end = m_data + N,
+				.current = m_storage.data(),
+				.end = m_storage.data() + N,
 			};
 		}
 		auto iter() const -> ConstIter
 		{
 			return ConstIter {
-				.current = m_data,
-				.end = m_data + N,
+				.current = m_storage.data(),
+				.end = m_storage.data() + N,
 			};
 		}
 
@@ -123,29 +124,93 @@ export {
 		{
 			if (index >= N)
 				return { };
-			return m_data[index];
+			return m_storage.data()[index];
 		}
 
 		constexpr auto get(usize index) const -> Option<T const &>
 		{
 			if (index >= N)
 				return { };
-			return m_data[index];
+			return m_storage.data()[index];
 		}
 
-		constexpr auto last() -> T & { return m_data[N - 1]; }
-		constexpr auto last() const -> T const & { return m_data[N - 1]; }
+		constexpr auto last() -> T & { return m_storage.data()[N - 1]; }
+		constexpr auto last() const -> T const &
+		{
+			return m_storage.data()[N - 1];
+		}
 
 		constexpr auto size() const -> usize { return N; }
 
-		constexpr auto operator[](usize index) -> T & { return m_data[index]; }
+		constexpr auto operator[](usize index) -> T &
+		{
+			return m_storage.data()[index];
+		}
 		constexpr auto operator[](usize index) const -> T const &
 		{
-			return m_data[index];
+			return m_storage.data()[index];
 		}
 
 	private:
-		T m_data[N];
+		template<class, usize> friend struct detail::ChunkRemainder;
+		template<typename, usize> friend struct Array;
+
+		template<typename... Values>
+		static constexpr auto from_elements(Values &&...values) -> Array
+		{
+			static_assert(sizeof...(Values) == N);
+			return Array(
+			    detail::ArrayElements { }, static_cast<Values &&>(values)...);
+		}
+
+		template<typename... Values>
+		constexpr Array(detail::ArrayElements tag, Values &&...values)
+		    : m_storage(tag, static_cast<Values &&>(values)...)
+		{
+		}
+
+		detail::ArrayStorage<T, N> m_storage;
+	};
+
+	/// @brief A fixed-size array of references to existing elements.
+	template<typename T, usize N> struct Array<T &, N> {
+		constexpr Array()
+		requires(N == 0) = default;
+
+		auto iter() const
+		{
+			return m_items.iter().map([](T *item) -> T & { return *item; });
+		}
+
+		constexpr auto get(usize index) const -> Option<T &>
+		{
+			if (index >= N)
+				return { };
+			return *m_items[index];
+		}
+
+		constexpr auto last() const -> T & { return *m_items.last(); }
+		constexpr auto size() const -> usize { return N; }
+		constexpr auto operator[](usize index) const -> T &
+		{
+			return *m_items[index];
+		}
+
+	private:
+		template<class, usize> friend struct detail::ChunkRemainder;
+
+		template<typename... Values>
+		static constexpr auto from_elements(Values &...values) -> Array
+		{
+			return Array(Array<T *, N>::from_elements(&values...));
+		}
+
+		constexpr explicit Array(Array<T *, N> items)
+		    : m_items(items)
+		{
+		}
+
+		Array<T *, N> m_items;
 	};
 
 	}

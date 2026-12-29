@@ -55,6 +55,81 @@ TEST(IteratorTakeSkip, AdaptersPreserveReferences)
 	EXPECT_EQ(values[2], 30);
 }
 
+TEST(IteratorNextChunk, ReturnsCommonLibArraysAndAdvancesOnlyAsNeeded)
+{
+	auto iter = StringView("lorem").iter_bytes();
+	auto empty = iter.next_chunk<0>();
+	ASSERT_TRUE(empty.is_ok());
+	static_assert(SameAs<decltype(empty.unwrap()), Array<char const &, 0> &>);
+	EXPECT_EQ(empty.unwrap().size(), 0u);
+
+	auto first = iter.next_chunk<2>();
+	ASSERT_TRUE(first.is_ok());
+	EXPECT_EQ(first.unwrap()[0], 'l');
+	EXPECT_EQ(first.unwrap()[1], 'o');
+
+	auto second = iter.next_chunk<3>();
+	ASSERT_TRUE(second.is_ok());
+	EXPECT_EQ(second.unwrap()[0], 'r');
+	EXPECT_EQ(second.unwrap()[1], 'e');
+	EXPECT_EQ(second.unwrap()[2], 'm');
+
+	auto exhausted = iter.next_chunk<4>();
+	ASSERT_TRUE(exhausted.is_err());
+	EXPECT_EQ(exhausted.unwrap_err().size(), 0u);
+	EXPECT_TRUE(exhausted.unwrap_err().next().is_none());
+}
+
+TEST(IteratorNextChunk, ReturnsConsumedItemsWhenTheChunkIsShort)
+{
+	auto iter = range(1, 4);
+	auto result = iter.next_chunk<4>();
+	static_assert(SameAs<decltype(result.unwrap()), Array<int, 4> &>);
+	ASSERT_TRUE(result.is_err());
+
+	auto &remaining = result.unwrap_err();
+	EXPECT_EQ(remaining.size(), 3u);
+	EXPECT_EQ(remaining.next().unwrap(), 1);
+	EXPECT_EQ(remaining.next_back().unwrap(), 3);
+	EXPECT_EQ(remaining.next().unwrap(), 2);
+	EXPECT_TRUE(remaining.next().is_none());
+	EXPECT_TRUE(iter.next().is_none());
+}
+
+TEST(IteratorNextChunk, PreservesMutableReferencesAndMovesOwnedItems)
+{
+	int values[] { 10, 20, 30 };
+	auto refs = borrow_iter(values, values + 3);
+	auto full = refs.next_chunk<2>();
+	ASSERT_TRUE(full.is_ok());
+	full.unwrap()[0] = 15;
+	EXPECT_EQ(values[0], 15);
+
+	auto short_chunk = refs.next_chunk<2>();
+	ASSERT_TRUE(short_chunk.is_err());
+	short_chunk.unwrap_err().next().unwrap() = 35;
+	EXPECT_EQ(values[2], 35);
+
+	struct Item {
+		int value;
+		explicit Item(int value)
+		    : value(value)
+		{
+		}
+		Item(Item &&) = default;
+	};
+
+	auto items = range(1, 4).map([](int value) { return Item(value); });
+	auto owned = items.next_chunk<2>();
+	ASSERT_TRUE(owned.is_ok());
+	EXPECT_EQ(owned.unwrap()[0].value, 1);
+	EXPECT_EQ(owned.unwrap()[1].value, 2);
+
+	auto tail = items.next_chunk<2>();
+	ASSERT_TRUE(tail.is_err());
+	EXPECT_EQ(tail.unwrap_err().next().unwrap().value, 3);
+}
+
 TEST(IteratorPartition, SeparatesElementsInTheirOriginalOrder)
 {
 	auto parts { range(1, 8).partition<ArrayList>(
