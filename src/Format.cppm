@@ -634,6 +634,44 @@ export {
 	}
 
 	inline auto println() -> void { print('\n'); }
+
+	template<typename... Args>
+	requires(sizeof...(Args) > 0)
+	auto eprint(StringView pattern, Args const &...args) -> void
+	{
+		auto output { standard_error().lock() };
+		auto result { format_to(output, pattern, args...) };
+		if (result.is_err())
+			panic_error(result.unwrap_err());
+	}
+
+	template<typename T> auto eprint(T const &value) -> void
+	{
+		eprint("{}", value);
+	}
+
+	template<typename... Args>
+	requires(sizeof...(Args) > 0)
+	auto eprintln(StringView pattern, Args const &...args) -> void
+	{
+		auto output { standard_error().lock() };
+		WriterRef writer { output };
+		Formatter formatter { writer };
+		auto result { detail::format_into(formatter, pattern, args...) };
+		if (result.is_err())
+			panic_error(result.unwrap_err());
+
+		auto newline { formatter.emit("\n") };
+		if (newline.is_err())
+			panic_error(newline.unwrap_err());
+	}
+
+	template<typename T> auto eprintln(T const &value) -> void
+	{
+		eprintln("{}", value);
+	}
+
+	inline auto eprintln() -> void { eprint('\n'); }
 #endif
 
 	template<usize Capacity, typename... Args>
