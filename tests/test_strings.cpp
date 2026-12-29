@@ -4,6 +4,84 @@ import CommonLib;
 
 using namespace CL;
 
+template<typename T>
+concept Splittable = requires(T &&text) {
+	static_cast<T &&>(text).split(',');
+	static_cast<T &&>(text).split("::");
+	static_cast<T &&>(text).lines();
+};
+
+static_assert(Splittable<String &>);
+static_assert(Splittable<StringView>);
+static_assert(!Splittable<String>);
+
+TEST(Strings, SplitBorrowsAndPreservesEmptyFields)
+{
+	String text("::first::::last::");
+	auto fields = text.split("::").collect<ArrayList>();
+	ASSERT_EQ(fields.size(), 5u);
+	EXPECT_TRUE(fields[0].is_empty());
+	EXPECT_EQ(fields[1], "first");
+	EXPECT_EQ(fields[1].data(), text.data() + 2);
+	EXPECT_TRUE(fields[2].is_empty());
+	EXPECT_EQ(fields[3], "last");
+	EXPECT_TRUE(fields[4].is_empty());
+
+	auto single = StringView("a,,").split(',').collect<ArrayList>();
+	ASSERT_EQ(single.size(), 3u);
+	EXPECT_EQ(single[0], "a");
+	EXPECT_TRUE(single[1].is_empty());
+	EXPECT_TRUE(single[2].is_empty());
+
+	auto empty = StringView("").split(',').collect<ArrayList>();
+	ASSERT_EQ(empty.size(), 1u);
+	EXPECT_TRUE(empty[0].is_empty());
+
+	auto unicode = StringView("aébé").split("é").collect<ArrayList>();
+	ASSERT_EQ(unicode.size(), 3u);
+	EXPECT_EQ(unicode[0], "a");
+	EXPECT_EQ(unicode[1], "b");
+	EXPECT_TRUE(unicode[2].is_empty());
+}
+
+TEST(Strings, SplitEmptySeparatorUsesUtf8RuneBoundaries)
+{
+	constexpr auto splits_runes = [] {
+		auto split = StringView("aé🙂").split("");
+		auto const first = split.next();
+		auto const ascii = split.next();
+		auto const accented = split.next();
+		auto const emoji = split.next();
+		auto const last = split.next();
+		return first && first->is_empty() && ascii && *ascii == "a" && accented
+		    && *accented == "é" && emoji && *emoji == "🙂" && last
+		    && last->is_empty() && !split.next();
+	};
+	static_assert(splits_runes());
+}
+
+TEST(Strings, LinesHandleLfAndCrlf)
+{
+	String text("first\r\n\nsecond\rlast\n");
+	auto lines = text.lines().collect<ArrayList>();
+	ASSERT_EQ(lines.size(), 3u);
+	EXPECT_EQ(lines[0], "first");
+	EXPECT_EQ(lines[0].data(), text.data());
+	EXPECT_TRUE(lines[1].is_empty());
+	EXPECT_EQ(lines[2], "second\rlast");
+	EXPECT_TRUE(StringView("").lines().next().is_none());
+
+	auto final_cr = StringView("last\r").lines();
+	EXPECT_EQ(*final_cr.next(), "last\r");
+	EXPECT_TRUE(final_cr.next().is_none());
+
+	auto blank = StringView("\r\n").lines();
+	auto const line = blank.next();
+	ASSERT_TRUE(line.is_some());
+	EXPECT_TRUE(line->is_empty());
+	EXPECT_TRUE(blank.next().is_none());
+}
+
 TEST(Strings, StringViewConstructionAndSearch)
 {
 	StringView empty;

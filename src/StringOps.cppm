@@ -4,6 +4,7 @@ module;
 
 export module CommonLib:StringOps;
 
+import :Iterator;
 import :Option;
 import :Span;
 import :TypeTraits;
@@ -36,6 +37,120 @@ export {
 		value.size();
 	};
 
+	template<typename CharTypeT>
+	struct StringSplitIter : Iterator<StringSplitIter<CharTypeT>> {
+		using View = BaseStringView<CharTypeT>;
+
+		constexpr StringSplitIter(View text, View separator)
+		    : m_text(text)
+		    , m_separator(separator)
+		{
+		}
+
+		constexpr StringSplitIter(View text, CharTypeT separator)
+		    : m_text(text)
+		    , m_character(separator)
+		{
+		}
+
+		constexpr auto next() -> Option<View>
+		{
+			if (m_finished)
+				return { };
+			if (!m_character && m_separator.is_empty())
+				return next_rune();
+
+			usize const width = m_character ? 1 : m_separator.size();
+			usize const start = m_offset;
+			while (width <= m_text.size() - m_offset) {
+				if (matches_separator()) {
+					auto field = m_text.substring(start, m_offset - start);
+					m_offset += width;
+					return field;
+				}
+				++m_offset;
+			}
+
+			m_finished = true;
+			return m_text.substring(start);
+		}
+
+	private:
+		constexpr auto matches_separator() const -> bool
+		{
+			auto const *data = m_text.data() + m_offset;
+			if (m_character) {
+				return View::sequence_length(View::byte(*m_character)) == 1
+				    && *data == *m_character;
+			}
+
+			for (usize i = 0; i < m_separator.size(); ++i) {
+				if (data[i] != m_separator.data()[i])
+					return false;
+			}
+			return true;
+		}
+
+		constexpr auto next_rune() -> Option<View>
+		{
+			if (!m_emitted_leading_empty) {
+				m_emitted_leading_empty = true;
+				return View { };
+			}
+
+			if (m_offset == m_text.size()) {
+				m_finished = true;
+				return View { };
+			}
+
+			usize const width
+			    = View::sequence_length(View::byte(m_text.data()[m_offset]));
+			auto rune = m_text.substring(m_offset, width);
+			m_offset += width;
+			return rune;
+		}
+
+		View m_text;
+		View m_separator;
+		Option<CharTypeT> m_character;
+		usize m_offset { };
+		bool m_emitted_leading_empty { };
+		bool m_finished { };
+	};
+
+	template<typename CharTypeT>
+	struct StringLinesIter : Iterator<StringLinesIter<CharTypeT>> {
+		using View = BaseStringView<CharTypeT>;
+
+		constexpr explicit StringLinesIter(View text)
+		    : m_text(text)
+		{
+		}
+
+		constexpr auto next() -> Option<View>
+		{
+			if (m_offset == m_text.size())
+				return { };
+
+			usize const start = m_offset;
+			while (m_offset < m_text.size() && m_text.data()[m_offset] != '\n')
+				++m_offset;
+
+			usize end = m_offset;
+			if (m_offset < m_text.size()) {
+				++m_offset;
+				if (end > start && m_text.data()[end - 1] == '\r')
+					--end;
+			}
+
+			return m_text.substring(start, end - start);
+		}
+
+	private:
+		View m_text;
+		usize m_offset { };
+	};
+
 	template<class Derived, typename CharTypeT> struct StringViewOps {
 		constexpr auto self() -> Derived &
 		{
@@ -56,6 +171,39 @@ export {
 		{
 			return { self().data(), self().size() };
 		}
+
+		/// @brief Split on a substring, preserving empty fields.
+		/// An empty separator splits at UTF-8 rune boundaries and emits an
+		/// empty field at either end. The iterator borrows the text and
+		/// separator.
+		constexpr auto split(BaseStringView<CharTypeT> separator)
+		    const & -> StringSplitIter<CharTypeT>
+		{
+			return { view(), separator };
+		}
+
+		auto split(BaseStringView<CharTypeT>) const &&
+		requires(!IsSameV<Derived, BaseStringView<CharTypeT>>) = delete;
+
+		/// @brief Split on an ASCII character, preserving empty fields.
+		constexpr auto split(
+		    CharTypeT separator) const & -> StringSplitIter<CharTypeT>
+		{
+			return { view(), separator };
+		}
+
+		auto split(CharTypeT) const &&
+		requires(!IsSameV<Derived, BaseStringView<CharTypeT>>) = delete;
+
+		/// @brief Iterate lines separated by LF or CRLF, omitting terminators.
+		/// A final terminator does not produce an extra empty line.
+		constexpr auto lines() const & -> StringLinesIter<CharTypeT>
+		{
+			return StringLinesIter<CharTypeT>(view());
+		}
+
+		auto lines() const &&
+		requires(!IsSameV<Derived, BaseStringView<CharTypeT>>) = delete;
 
 		/// @brief Check if the string starts with the specified prefix.
 		/// @param prefix The prefix to check for.
