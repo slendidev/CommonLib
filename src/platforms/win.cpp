@@ -408,6 +408,88 @@ extern "C" auto commonlib_fs_rename(char const *from, char const *to)
 	return { };
 }
 
+extern "C" auto commonlib_fs_rename_no_replace(
+    char const *from, char const *to, bool *renamed) -> FsStatus
+{
+	WidePath source(from);
+	if (source.status.code)
+		return source.status;
+	WidePath destination(to);
+	if (destination.status.code)
+		return destination.status;
+	*renamed = ::MoveFileExW(source.text, destination.text, 0) != 0;
+	if (*renamed)
+		return { };
+	auto error = ::GetLastError();
+	if (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)
+		return { };
+	return fs_windows_error(error);
+}
+
+extern "C" auto commonlib_fs_resolve(
+    char const *path, bool canonical, char **out, FsSize *root) -> FsStatus
+{
+	WidePath native(path);
+	if (native.status.code)
+		return native.status;
+
+	auto handle = INVALID_HANDLE_VALUE;
+	if (canonical) {
+		handle = ::CreateFileW(native.text, 0,
+		    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+		    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+		if (handle == INVALID_HANDLE_VALUE)
+			return fs_windows_error();
+	}
+	auto read_path = [&](wchar_t *buffer, DWORD size) {
+		return canonical
+		    ? ::GetFinalPathNameByHandleW(
+		          handle, buffer, size, FILE_NAME_NORMALIZED)
+		    : ::GetFullPathNameW(native.text, size, buffer, nullptr);
+	};
+	auto capacity = read_path(nullptr, 0);
+	auto status = capacity ? FsStatus { } : fs_windows_error();
+	auto *wide = capacity
+	    ? static_cast<wchar_t *>(malloc(FsSize(capacity) * sizeof(wchar_t)))
+	    : nullptr;
+	if (capacity && !wide)
+		status = { ENOMEM, false };
+	if (wide) {
+		auto length = read_path(wide, capacity);
+		if (!length)
+			status = fs_windows_error();
+		else if (length >= capacity)
+			status = { ENAMETOOLONG, false };
+	}
+	if (canonical)
+		::CloseHandle(handle);
+	if (!status.code) {
+		auto root_end = fs_after_root(wide);
+		auto root_bytes = ::WideCharToMultiByte(CP_UTF8, 0, wide,
+		    static_cast<int>(root_end - wide), nullptr, 0, nullptr, nullptr);
+		auto bytes = ::WideCharToMultiByte(
+		    CP_UTF8, 0, wide, -1, nullptr, 0, nullptr, nullptr);
+		if (!bytes || !root_bytes)
+			status = fs_windows_error();
+		else if (auto *utf8 = static_cast<char *>(malloc(bytes))) {
+			if (::WideCharToMultiByte(
+			        CP_UTF8, 0, wide, -1, utf8, bytes, nullptr, nullptr)) {
+				for (auto *ch = utf8; *ch; ++ch)
+					if (*ch == '\\')
+						*ch = '/';
+				*out = utf8;
+				*root = static_cast<FsSize>(root_bytes);
+			} else {
+				status = fs_windows_error();
+				free(utf8);
+			}
+		} else
+			status = { ENOMEM, false };
+	}
+	free(wide);
+	return status;
+}
+
 extern "C" auto commonlib_fs_remove(char const *path, bool *removed) -> FsStatus
 {
 	WidePath native(path);

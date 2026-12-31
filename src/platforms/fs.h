@@ -31,6 +31,11 @@ auto commonlib_fs_seek(int, long long, FsSeek, unsigned long long *)
 // make_dir may temporarily edit the path while creating parents.
 auto commonlib_fs_make_dir(char *, bool parents) -> FsStatus;
 auto commonlib_fs_rename(char const *, char const *) -> FsStatus;
+auto commonlib_fs_rename_no_replace(char const *, char const *, bool *)
+    -> FsStatus;
+// Returns a malloc-owned, slash-separated path and its root length in bytes.
+auto commonlib_fs_resolve(char const *, bool canonical, char **, FsSize *)
+    -> FsStatus;
 auto commonlib_fs_remove(char const *, bool *) -> FsStatus;
 auto commonlib_fs_exists(char const *, bool *) -> FsStatus;
 

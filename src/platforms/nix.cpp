@@ -48,6 +48,7 @@ extern "C" bool commonlib_platform_unix_seconds(long long *value) noexcept
 #	include <signal.h>
 #	if defined(__linux__)
 #		include <linux/futex.h>
+#		include <linux/fs.h>
 #		include <sys/syscall.h>
 #	elif defined(__APPLE__) && __has_include(<os/os_sync_wait_on_address.h>)
 #		include <os/os_sync_wait_on_address.h>
@@ -377,6 +378,64 @@ extern "C" auto commonlib_fs_rename(char const *from, char const *to)
 {
 	if (::rename(from, to) < 0)
 		return { errno, false };
+	return { };
+}
+
+extern "C" auto commonlib_fs_rename_no_replace(
+    char const *from, char const *to, bool *renamed) -> FsStatus
+{
+	*renamed = true;
+#	if defined(__APPLE__)
+	if (::renamex_np(from, to, RENAME_EXCL) == 0)
+		return { };
+	if (errno != ENOTSUP && errno != EINVAL) {
+		*renamed = false;
+		return errno == EEXIST ? FsStatus { } : FsStatus { errno, false };
+	}
+#	elif defined(__linux__) && defined(SYS_renameat2)
+	if (::syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE)
+	    == 0)
+		return { };
+	if (errno != ENOSYS && errno != ENOTSUP && errno != EINVAL) {
+		*renamed = false;
+		return errno == EEXIST ? FsStatus { } : FsStatus { errno, false };
+	}
+#	endif
+	if (::link(from, to) == 0) {
+		(void)::unlink(from);
+		return { };
+	}
+	*renamed = false;
+	return errno == EEXIST ? FsStatus { } : FsStatus { errno, false };
+}
+
+extern "C" auto commonlib_fs_resolve(
+    char const *path, bool canonical, char **out, FsSize *root) -> FsStatus
+{
+	*root = 1;
+	if (canonical) {
+		*out = ::realpath(path, nullptr);
+		return *out ? FsStatus { } : FsStatus { errno, false };
+	}
+	if (path[0] == '/') {
+		*out = ::strdup(path);
+		return *out ? FsStatus { } : FsStatus { errno, false };
+	}
+
+	auto *cwd = ::getcwd(nullptr, 0);
+	if (!cwd)
+		return { errno, false };
+	auto length = ::strlen(cwd);
+	auto suffix = ::strlen(path) + 1;
+	auto *absolute = static_cast<char *>(::realloc(cwd, length + 1 + suffix));
+	if (!absolute) {
+		::free(cwd);
+		return { ENOMEM, false };
+	}
+	if (absolute[length - 1] != '/')
+		absolute[length++] = '/';
+	::memcpy(absolute + length, path, suffix);
+	*out = absolute;
 	return { };
 }
 

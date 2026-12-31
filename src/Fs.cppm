@@ -1,6 +1,7 @@
 module;
 
 #include <errno.h>
+#include <stdlib.h>
 
 #include "platforms/fs.h"
 
@@ -44,6 +45,30 @@ auto checked_path(PathView path, char const *operation) -> Result<Path, Errors>
 			return R::Err(failure(operation, EINVAL));
 	}
 	return Path::make(path);
+}
+
+struct ResolvedPath {
+	Path path;
+	usize root_length;
+};
+
+auto resolve(PathView path, bool canonical) -> Result<ResolvedPath, Errors>
+{
+	using R = Result<ResolvedPath, Errors>;
+	auto native = checked_path(path, "Resolve path");
+	if (native.is_err())
+		return R::Err(native.unwrap_err());
+	char *resolved;
+	usize root;
+	auto status
+	    = commonlib_fs_resolve(native->c_str(), canonical, &resolved, &root);
+	if (status.code)
+		return R::Err(failure("Resolve path", status));
+	auto result = Path::make(PathView(resolved));
+	::free(resolved);
+	if (result.is_err())
+		return R::Err(result.unwrap_err());
+	return R::Ok(ResolvedPath { result.unwrap(), root });
 }
 
 auto result(char const *operation, FsStatus status) -> Result<void, Errors>
@@ -164,6 +189,14 @@ auto make_dir(PathView path) -> Result<void, Errors>;
 // Creates missing parents and succeeds if path is already a directory.
 auto make_dirs(PathView path) -> Result<void, Errors>;
 auto rename(PathView from, PathView to) -> Result<void, Errors>;
+// Returns false if the destination already exists. Never replaces it.
+auto rename_no_replace(PathView from, PathView to) -> Result<bool, Errors>;
+// Resolves against the supplied base or the working directory. The path may
+// refer to an entry that does not exist yet.
+auto absolute(PathView path, PathView base = { }) -> Result<Path, Errors>;
+// Rebases an existing path against the base directory, resolving symlinks.
+// Returns an absolute path when the entries cannot be rebased.
+auto relative_path(PathView path, PathView base) -> Result<Path, Errors>;
 // Removes one entry and returns false if it was absent.
 auto remove(PathView path) -> Result<bool, Errors>;
 auto exists(PathView path) -> Result<bool, Errors>;
@@ -393,6 +426,78 @@ auto rename(PathView from, PathView to) -> Result<void, Errors>
 		return R::Err(destination.unwrap_err());
 	return detail::result(
 	    "Rename", commonlib_fs_rename(source->c_str(), destination->c_str()));
+}
+
+auto rename_no_replace(PathView from, PathView to) -> Result<bool, Errors>
+{
+	using R = Result<bool, Errors>;
+	auto source = detail::checked_path(from, "Rename");
+	if (source.is_err())
+		return R::Err(source.unwrap_err());
+	auto destination = detail::checked_path(to, "Rename");
+	if (destination.is_err())
+		return R::Err(destination.unwrap_err());
+	bool renamed;
+	auto status = commonlib_fs_rename_no_replace(
+	    source->c_str(), destination->c_str(), &renamed);
+	if (status.code)
+		return R::Err(detail::failure("Rename", status));
+	return R::Ok(renamed);
+}
+
+auto absolute(PathView path, PathView base) -> Result<Path, Errors>
+{
+	using R = Result<Path, Errors>;
+	bool rooted = path.has_root();
+#if defined(_WIN32)
+	auto text = path.as_string();
+	rooted |= (!text.is_empty() && text.data()[0] == '\\')
+	    || (text.size() >= 2 && text.data()[1] == ':');
+#endif
+	if (path.is_empty())
+		return R::Err(detail::failure("Resolve path", ENOENT));
+	Path joined;
+	if (!rooted && !base.is_empty()) {
+		joined = base.join(path);
+		path = joined.view();
+	}
+	auto resolved = detail::resolve(path, false);
+	if (resolved.is_err())
+		return R::Err(resolved.unwrap_err());
+	return R::Ok(move(resolved->path));
+}
+
+auto relative_path(PathView path, PathView base) -> Result<Path, Errors>
+{
+	using R = Result<Path, Errors>;
+	auto target = detail::resolve(path, true);
+	auto directory
+	    = detail::resolve(base.is_empty() ? PathView(".") : base, true);
+	if (target.is_err() || directory.is_err())
+		return absolute(path);
+
+	auto target_text = target->path.as_string();
+	auto base_text = directory->path.as_string();
+	if (target_text.substring(0, target->root_length)
+	    != base_text.substring(0, directory->root_length))
+		return R::Ok(move(target->path));
+
+	PathComponents target_parts(target_text.substring(target->root_length));
+	PathComponents base_parts(base_text.substring(directory->root_length));
+	Path relative;
+	auto target_part = target_parts.next();
+	auto base_part = base_parts.next();
+	while (target_part && base_part && *target_part == *base_part) {
+		target_part = target_parts.next();
+		base_part = base_parts.next();
+	}
+	for (; base_part; base_part = base_parts.next())
+		relative.push(PathView(".."));
+	for (; target_part; target_part = target_parts.next())
+		relative.push(PathView(target_part->text));
+	if (relative.is_empty())
+		relative = Path(".");
+	return R::Ok(move(relative));
 }
 
 auto remove(PathView path) -> Result<bool, Errors>
