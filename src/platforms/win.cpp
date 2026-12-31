@@ -17,6 +17,41 @@
 #include <cstring>
 #include <windows.h>
 
+extern "C" bool commonlib_platform_monotonic_now(
+    unsigned long long *value) noexcept
+{
+#if COMMONLIB_ENABLE_HOSTED
+	LARGE_INTEGER counter, frequency;
+	if (!QueryPerformanceCounter(&counter)
+	    || !QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0)
+		return false;
+	auto ticks = static_cast<unsigned long long>(counter.QuadPart);
+	auto hz = static_cast<unsigned long long>(frequency.QuadPart);
+	*value = (ticks / hz) * 1000000000ULL
+	    + static_cast<unsigned long long>(
+	        static_cast<double>(ticks % hz) * 1e9 / hz);
+	return true;
+#else
+	(void)value;
+	return false;
+#endif
+}
+
+extern "C" bool commonlib_platform_unix_seconds(long long *value) noexcept
+{
+#if COMMONLIB_ENABLE_HOSTED
+	FILETIME now;
+	GetSystemTimeAsFileTime(&now);
+	auto ticks = (static_cast<unsigned long long>(now.dwHighDateTime) << 32)
+	    | now.dwLowDateTime;
+	*value = static_cast<long long>(ticks / 10000000ULL) - 11644473600LL;
+	return true;
+#else
+	(void)value;
+	return false;
+#endif
+}
+
 extern "C" [[noreturn]] auto commonlib_platform_panic(
     char const *message) noexcept -> void
 {

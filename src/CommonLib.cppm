@@ -1,5 +1,7 @@
 export module CommonLib;
 
+export import :Random;
+export import :Time;
 export import :Arc;
 export import :Array;
 export import :ArrayList;

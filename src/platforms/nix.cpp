@@ -1,7 +1,38 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <time.h>
 #include <unistd.h>
+
+extern "C" bool commonlib_platform_monotonic_now(
+    unsigned long long *value) noexcept
+{
+#if COMMONLIB_ENABLE_HOSTED
+	timespec now { };
+	if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+		return false;
+	*value = static_cast<unsigned long long>(now.tv_sec) * 1000000000ULL
+	    + static_cast<unsigned long long>(now.tv_nsec);
+	return true;
+#else
+	(void)value;
+	return false;
+#endif
+}
+
+extern "C" bool commonlib_platform_unix_seconds(long long *value) noexcept
+{
+#if COMMONLIB_ENABLE_HOSTED
+	timespec now { };
+	if (clock_gettime(CLOCK_REALTIME, &now) != 0)
+		return false;
+	*value = static_cast<long long>(now.tv_sec);
+	return true;
+#else
+	(void)value;
+	return false;
+#endif
+}
 
 #if COMMONLIB_ENABLE_HOSTED
 #	include <cerrno>
